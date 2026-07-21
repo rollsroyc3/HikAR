@@ -12,7 +12,7 @@
 - **Settings Panel** — Control debug info, location mocking for testing, and POI categories
 - **Mock Location Support** — Great for development and testing from anywhere
 
-![HikAR AR View Screenshot](./docs/hikar-screenshot.png)
+<img src="./docs/hikar-screenshot.png" alt="HikAR AR View Screenshot" width="30%" />
 
 ## Technology Stack
 
