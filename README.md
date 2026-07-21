@@ -1,4 +1,25 @@
-This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
+# HikAR - Augmented Reality Hiking Companion
+
+**HikAR** is an Augmented Reality hiking companion app that overlays hiking trail information, landmarks, and points of interest (POIs) onto your camera view in real-time.
+
+## Features
+
+- **AR Visualization** — View trails, viewpoints, summits, waterfalls, and other landmarks overlaid on your live camera feed using your phone's compass and location
+- **Point of Interest Categories** — Display filtering for attractions, facilities, safety markers, parking, restrooms, shelters, campsites, and more
+- **Dynamic Distance Filtering** — Shows relevant POIs within a configurable radius (default ~10 miles)
+- **Interactive UI** — Tap on POIs to view details in a modal, adjust zoom levels, and toggle settings
+- **Compass Integration** — Real-time heading updates to accurately position AR markers
+- **Settings Panel** — Control debug info, location mocking for testing, and POI categories
+- **Mock Location Support** — Great for development and testing from anywhere
+
+![HikAR AR View Screenshot](./docs/hikar-screenshot.png)
+
+## Technology Stack
+
+- **React Native** — Cross-platform mobile development
+- **Viro** (@reactvision/react-viro) — AR framework for iOS and Android
+- **TypeScript** — Type-safe development
+- **Expo** — Managed development environment
 
 # Getting Started
 

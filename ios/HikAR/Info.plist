@@ -26,19 +26,25 @@
 	<true/>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-	  <!-- Do not change NSAllowsArbitraryLoads to true, or you will risk app rejection! -->
 		<key>NSAllowsArbitraryLoads</key>
 		<false/>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>HikAR needs camera access for augmented reality features to show hiking markers and points of interest</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>HikAR needs your location to show nearby hiking trails and points of interest</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>HikAR needs your location to show nearby hiking trails and points of interest</string>
+	<key>RCTNewArchEnabled</key>
+	<true/>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
+		<string>arkit</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

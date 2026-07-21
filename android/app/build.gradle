@@ -52,6 +52,11 @@ react {
 
     /* Autolinking */
     autolinkLibrariesWithApp()
+    //
+    // Added by install-expo-modules
+    entryFile = file(["node", "-e", "require('expo/scripts/resolveAppEntry')", rootDir.getAbsoluteFile().getParentFile().getAbsolutePath(), "android", "absolute"].execute(null, rootDir).text.trim())
+    cliFile = new File(["node", "--print", "require.resolve('@expo/cli')"].execute(null, rootDir).text.trim())
+    bundleCommand = "export:embed"
 }
 
 /**
@@ -116,4 +121,10 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+
+    // ViroReact native modules
+    implementation project(':arcore_client')
+    implementation project(':gvr_common')
+    implementation project(':viro_renderer')
+    implementation project(':react_viro')
 }
