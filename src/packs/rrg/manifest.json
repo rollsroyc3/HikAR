@@ -15,6 +15,7 @@
   },
   "magneticDeclinationDeg": -6.5,
   "defaultMaxDistanceMeters": 12875,
+  "isDevPack": false,
   "map": {
     "minZoom": 10,
     "maxZoom": 16,

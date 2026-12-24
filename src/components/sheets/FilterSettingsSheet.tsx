@@ -23,12 +23,20 @@ interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
 }
 
+interface PackOption {
+  id: string;
+  name: string;
+  isDevPack: boolean;
+}
+
 interface FilterSettingsSheetProps {
   visible: boolean;
   settings: AppSettings;
   nearby: NearbyItem[];
   packName: string;
   packVersion: string;
+  activePackId: string;
+  availablePacks: PackOption[];
   onChange: (settings: AppSettings) => void;
   onClose: () => void;
   onSelectPoi: (poi: PointOfInterest) => void;
@@ -41,6 +49,8 @@ export function FilterSettingsSheet({
   nearby,
   packName,
   packVersion,
+  activePackId,
+  availablePacks,
   onChange,
   onClose,
   onSelectPoi,
@@ -156,6 +166,8 @@ export function FilterSettingsSheet({
                 developerMode,
                 mockLocation: developerMode ? settings.mockLocation : false,
                 showDebug: developerMode ? settings.showDebug : false,
+                enableDevPacks: developerMode ? settings.enableDevPacks : false,
+                packSelection: developerMode ? settings.packSelection : 'auto',
               })
             }
           />
@@ -176,6 +188,48 @@ export function FilterSettingsSheet({
                 onValueChange={(showDebug) => onChange({ ...settings, showDebug })}
               />
             </View>
+            <View style={styles.row}>
+              <View>
+                <Text style={styles.rowLabel}>Dev / test packs</Text>
+                <Text style={styles.hint}>Show Aurora, IN and auto-switch by GPS bounding box</Text>
+              </View>
+              <Switch
+                value={settings.enableDevPacks}
+                onValueChange={(enableDevPacks) =>
+                  onChange({
+                    ...settings,
+                    enableDevPacks,
+                    packSelection: enableDevPacks ? settings.packSelection : 'auto',
+                  })
+                }
+              />
+            </View>
+            {settings.enableDevPacks && (
+              <View style={styles.packChoices}>
+                <Pressable
+                  style={[styles.chip, settings.packSelection === 'auto' && styles.chipOn]}
+                  onPress={() => onChange({ ...settings, packSelection: 'auto' })}
+                >
+                  <Text style={styles.chipText}>Auto by GPS</Text>
+                </Pressable>
+                {availablePacks.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    style={[
+                      styles.chip,
+                      settings.packSelection === item.id && styles.chipOn,
+                    ]}
+                    onPress={() => onChange({ ...settings, packSelection: item.id })}
+                  >
+                    <Text style={styles.chipText}>
+                      {item.name}
+                      {item.isDevPack ? ' · test' : ''}
+                      {activePackId === item.id ? ' · active' : ''}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            )}
           </>
         )}
       </ScrollView>
@@ -297,5 +351,11 @@ const styles = StyleSheet.create({
   packMeta: {
     color: 'rgba(255,255,255,0.75)',
     lineHeight: 20,
+  },
+  packChoices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginTop: 12,
   },
 });

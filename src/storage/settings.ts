@@ -13,6 +13,8 @@ export interface AppSettings {
   developerMode: boolean;
   mockLocation: boolean;
   showDebug: boolean;
+  enableDevPacks: boolean;
+  packSelection: 'auto' | string;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -22,6 +24,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   developerMode: false,
   mockLocation: false,
   showDebug: false,
+  enableDevPacks: false,
+  packSelection: 'auto',
 };
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -39,6 +43,8 @@ export async function loadSettings(): Promise<AppSettings> {
       ),
       mockLocation: Boolean(parsed.developerMode && parsed.mockLocation),
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
+      enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
+      packSelection: parsed.packSelection ?? 'auto',
     };
   } catch {
     return DEFAULT_SETTINGS;

@@ -9,7 +9,8 @@
     "start": "react-native start",
     "test": "jest",
     "typecheck": "tsc --noEmit",
-    "generate:dem": "node scripts/generate-rrg-dem.mjs"
+    "generate:dem": "node scripts/generate-rrg-dem.mjs",
+    "generate:aurora-dem": "node scripts/generate-aurora-dem.mjs"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",

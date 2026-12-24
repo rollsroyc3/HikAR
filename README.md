@@ -72,6 +72,12 @@ npm test
 2. Register the pack in `PackManager`.
 3. Keep POI categories within the shared hiking set.
 
+## Local Aurora test pack
+
+`src/packs/aurora/` is a hidden `aurora-in-test` pack for compass, pitch, Tap-to-Align, and bluff occlusion checks around Aurora, Indiana. Enable Settings → Developer tools → Dev / test packs. With Auto by GPS, HikAR switches to Aurora when the fix is inside 38.95–39.18°N, 85.05–84.78°W.
+
+Regenerate that elevation grid with `npm run generate:aurora-dem`.
+
 ## Device testing
 
 Use a Pixel 9 Pro or an iPhone outdoors in the gorge if possible. Confirm labels sit on the correct ridges, Tap-to-Align corrects compass bias, the map toggle returns to camera, and the app still labels POIs in airplane mode.

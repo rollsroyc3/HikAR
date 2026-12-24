@@ -145,4 +145,42 @@ describe('PackManager', () => {
     manager.register(extra);
     expect(manager.setActive('new-river-gorge').manifest.name).toBe('New River Gorge');
   });
+
+  it('hides the Aurora dev pack until developer packs are enabled', () => {
+    const manager = new PackManager();
+    expect(manager.list(false).map((pack) => pack.manifest.id)).toEqual([
+      'red-river-gorge',
+    ]);
+    expect(manager.list(true).map((pack) => pack.manifest.id)).toEqual(
+      expect.arrayContaining(['red-river-gorge', 'aurora-in-test']),
+    );
+    const aurora = manager.get('aurora-in-test');
+    expect(aurora.manifest.isDevPack).toBe(true);
+    expect(aurora.manifest.magneticDeclinationDeg).toBe(-5.8);
+    expect(aurora.pois.length).toBeGreaterThanOrEqual(15);
+    expect(aurora.pois.length).toBeLessThanOrEqual(25);
+    expect(aurora.dem.elevations.length).toBe(aurora.dem.cols * aurora.dem.rows);
+  });
+
+  it('auto-selects Aurora or RRG from GPS bounding boxes', () => {
+    const manager = new PackManager();
+    const auroraFix = { latitude: 39.057, longitude: -84.901 };
+    const rrgFix = { latitude: 37.80, longitude: -83.64 };
+
+    expect(
+      manager.selectForLocation(auroraFix, { includeDevPacks: false }).manifest.id,
+    ).toBe('red-river-gorge');
+    expect(
+      manager.selectForLocation(auroraFix, { includeDevPacks: true }).manifest.id,
+    ).toBe('aurora-in-test');
+    expect(
+      manager.selectForLocation(rrgFix, { includeDevPacks: true }).manifest.id,
+    ).toBe('red-river-gorge');
+    expect(
+      manager.selectForLocation(auroraFix, {
+        includeDevPacks: true,
+        manualPackId: 'red-river-gorge',
+      }).manifest.id,
+    ).toBe('red-river-gorge');
+  });
 });

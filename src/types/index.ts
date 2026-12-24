@@ -31,6 +31,8 @@ export interface ParkManifest {
   center: LatLon;
   magneticDeclinationDeg: number;
   defaultMaxDistanceMeters: number;
+  /** Hidden from the default public experience unless developer packs are enabled. */
+  isDevPack?: boolean;
   map: {
     minZoom: number;
     maxZoom: number;

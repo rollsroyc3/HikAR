@@ -39,7 +39,7 @@ const HORIZONTAL_FOV = 66;
 
 export function HikARScreen() {
   const insets = useSafeAreaInsets();
-  const pack = useMemo(() => packManager.loadDefault(), []);
+  const [pack, setPack] = useState(() => packManager.loadDefault());
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [alignOffset, setAlignOffset] = useState(0);
   const [carPin, setCarPin] = useState<CarPin | null>(null);
@@ -64,6 +64,16 @@ export function HikARScreen() {
   const { fix, error, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,
   });
+
+  useEffect(() => {
+    const includeDevPacks = settings.developerMode && settings.enableDevPacks;
+    const next = packManager.selectForLocation(fix, {
+      includeDevPacks,
+      manualPackId:
+        settings.packSelection !== 'auto' ? settings.packSelection : null,
+    });
+    setPack(next);
+  }, [fix, settings.developerMode, settings.enableDevPacks, settings.packSelection]);
   const orientation = useOrientation({
     declinationDeg: pack.manifest.magneticDeclinationDeg,
     alignOffsetDeg: alignOffset,
@@ -274,6 +284,12 @@ export function HikARScreen() {
         nearby={nearby}
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}
+        activePackId={pack.manifest.id}
+        availablePacks={packManager.list(settings.developerMode && settings.enableDevPacks).map((item) => ({
+          id: item.manifest.id,
+          name: item.manifest.name,
+          isDevPack: Boolean(item.manifest.isDevPack),
+        }))}
         onChange={persistSettings}
         onClose={() => setSettingsOpen(false)}
         onSelectPoi={openPoiFromList}
