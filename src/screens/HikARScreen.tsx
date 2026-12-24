@@ -1,315 +1,360 @@
-// Main HikAR Screen with AR View
-import React, { useState, useCallback, useRef } from 'react';
-import { View, StyleSheet, Text, TouchableOpacity, StatusBar, Platform } from 'react-native';
-import { GestureHandlerRootView, PinchGestureHandler, State } from 'react-native-gesture-handler';
-import type { PinchGestureHandlerGestureEvent } from 'react-native-gesture-handler';
-import { ViroARSceneNavigator } from '@reactvision/react-viro';
-import { HikARScene } from '../components/AR';
-import { POIDetailModal, LoadingOverlay, SettingsModal, SettingsState, ErrorBoundary } from '../components/UI';
-import { useLocation } from '../hooks/useLocation';
-import { useCompass } from '../hooks/useCompass';
-import { PointOfInterest } from '../types';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  LayoutChangeEvent,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { packManager } from '../packs/PackManager';
+import { resolveElevation } from '../geo/dem';
+import { verticalFovFromHorizontal } from '../geo/projection';
+import { nearbyList, projectNearbyPois } from '../ar/selectPois';
+import { useLocation } from '../sensors/useLocation';
+import { useOrientation } from '../sensors/useOrientation';
+import {
+  AppSettings,
+  DEFAULT_SETTINGS,
+  loadAlignOffset,
+  loadCarPin,
+  loadSettings,
+  saveAlignOffset,
+  saveCarPin,
+  saveSettings,
+  CarPin,
+} from '../storage/settings';
+import { PoiCategory, PointOfInterest, ProjectedPoi } from '../types';
+import { CameraPreview } from '../components/camera/CameraPreview';
+import { CompassTape } from '../components/ar/CompassTape';
+import { StatusPill } from '../components/ar/StatusPill';
+import { PoiBadge } from '../components/ar/PoiBadge';
+import { EdgeIndicator } from '../components/ar/EdgeIndicator';
+import { TapToAlign } from '../components/ar/TapToAlign';
+import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
+import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
+import { OfflineTopoMap } from '../components/map/OfflineTopoMap';
 
-const HikARScreen: React.FC = () => {
-  // Settings state with defaults - defined first so it can be used by useLocation
-  const [settings, setSettings] = useState<SettingsState>({
-    showCompass: true,
-    showDebug: true,
-    mockLocation: true, // Default to mock location for testing
-    maxRenderDistance: 16093, // ~10 miles default
-    enabledCategories: new Set(['attraction', 'trail', 'facility', 'safety', 'business']),
-    enabledTypes: new Set([
-      'viewpoint', 'summit', 'arch', 'waterfall', 'cave', 'climbing',
-      'trailhead', 'junction',
-      'parking', 'restroom', 'shelter', 'campsite', 'picnic', 'ranger_station',
-      'hazard', 'water_source',
-      'restaurant', 'shop', 'store',
-    ]),
-  });
+const HORIZONTAL_FOV = 66;
 
-  const { location, error, loading } = useLocation({
-    enableHighAccuracy: true,
-    distanceFilter: 5,
-    mockLocation: settings.mockLocation,
-  });
+export function HikARScreen() {
+  const insets = useSafeAreaInsets();
+  const pack = useMemo(() => packManager.loadDefault(), []);
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [alignOffset, setAlignOffset] = useState(0);
+  const [carPin, setCarPin] = useState<CarPin | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [alignOpen, setAlignOpen] = useState(false);
+  const [selected, setSelected] = useState<ProjectedPoi | null>(null);
+  const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [size, setSize] = useState({ width: 390, height: 844 });
 
-  const { heading: compassHeading } = useCompass(100); // Update every 100ms
-
-  const [selectedPOI, setSelectedPOI] = useState<PointOfInterest | null>(null);
-  const [modalVisible, setModalVisible] = useState(false);
-  const [zoomLevel, setZoomLevel] = useState(1.5);
-  const [settingsVisible, setSettingsVisible] = useState(false);
-  
-  // Pinch zoom base scale
-  const baseZoom = useRef<number>(1);
-
-  const handlePinchGesture = useCallback((event: PinchGestureHandlerGestureEvent) => {
-    if (event.nativeEvent.state === State.ACTIVE) {
-      const newZoom = Math.min(Math.max(baseZoom.current * event.nativeEvent.scale, 0.5), 3);
-      setZoomLevel(newZoom);
-    } else if (event.nativeEvent.state === State.END || event.nativeEvent.state === State.CANCELLED) {
-      baseZoom.current = zoomLevel;
-    }
-  }, [zoomLevel]);
-
-  const handleZoomIn = useCallback(() => {
-    setZoomLevel((prev) => {
-      const newZoom = Math.min(prev + 0.25, 3);
-      baseZoom.current = newZoom;
-      return newZoom;
-    });
+  useEffect(() => {
+    loadSettings().then(setSettings);
+    loadAlignOffset().then(setAlignOffset);
+    loadCarPin().then(setCarPin);
   }, []);
 
-  const handleZoomOut = useCallback(() => {
-    setZoomLevel((prev) => {
-      const newZoom = Math.max(prev - 0.25, 0.5);
-      baseZoom.current = newZoom;
-      return newZoom;
-    });
-  }, []);
-
-  const handlePOISelect = useCallback((poi: PointOfInterest) => {
-    setSelectedPOI(poi);
-    setModalVisible(true);
-  }, []);
-
-  const handleCloseModal = useCallback(() => {
-    setModalVisible(false);
-    setSelectedPOI(null);
-  }, []);
-
-  // Convert heading to cardinal direction
-  const getCardinalDirection = (heading: number): string => {
-    const directions = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
-    const index = Math.round(heading / 45) % 8;
-    return directions[index];
+  const persistSettings = (next: AppSettings) => {
+    setSettings(next);
+    saveSettings(next).catch(() => undefined);
   };
 
-  // Show loading state while getting location
-  if (loading) {
-    return (
-      <GestureHandlerRootView style={styles.container}>
-        <LoadingOverlay
-          message="Initializing HikAR"
-          subMessage="Getting your location..."
-        />
-      </GestureHandlerRootView>
-    );
-  }
+  const { fix, error, loading } = useLocation({
+    mockLocation: settings.developerMode && settings.mockLocation,
+  });
+  const orientation = useOrientation({
+    declinationDeg: pack.manifest.magneticDeclinationDeg,
+    alignOffsetDeg: alignOffset,
+    mockHeadingDeg:
+      settings.developerMode && settings.mockLocation ? 196 : undefined,
+  });
 
-  // Show error if location unavailable
-  if (error) {
-    return (
-      <GestureHandlerRootView style={styles.container}>
-        <LoadingOverlay
-          message="Location Required"
-          subMessage={`HikAR needs your location to show nearby points of interest.\n\n${error}`}
-        />
-      </GestureHandlerRootView>
+  const enabledCategories = useMemo(
+    () => new Set<PoiCategory>(settings.enabledCategories),
+    [settings.enabledCategories],
+  );
+
+  const userElevation = useMemo(() => {
+    if (!fix) {
+      return pack.dem.minElevation;
+    }
+    return resolveElevation(pack.dem, fix, fix.altitudeMeters);
+  }, [fix, pack.dem]);
+
+  const camera = useMemo(
+    () => ({
+      width: size.width,
+      height: size.height,
+      horizontalFovDeg: HORIZONTAL_FOV,
+      verticalFovDeg: verticalFovFromHorizontal(
+        HORIZONTAL_FOV,
+        size.width,
+        size.height,
+      ),
+    }),
+    [size],
+  );
+
+  const projected = useMemo(() => {
+    if (!fix) {
+      return [];
+    }
+    return projectNearbyPois({
+      user: fix,
+      userElevationM: userElevation,
+      headingDeg: orientation.headingDeg,
+      pitchDeg: orientation.pitchDeg,
+      camera,
+      pois: pack.pois,
+      dem: pack.dem,
+      maxDistanceMeters: settings.maxDistanceMeters,
+      enabledCategories,
+    });
+  }, [
+    fix,
+    userElevation,
+    orientation.headingDeg,
+    orientation.pitchDeg,
+    camera,
+    pack,
+    settings.maxDistanceMeters,
+    enabledCategories,
+  ]);
+
+  const nearby = useMemo(() => {
+    if (!fix) {
+      return [];
+    }
+    return nearbyList(
+      pack.pois,
+      fix,
+      settings.maxDistanceMeters,
+      enabledCategories,
     );
-  }
+  }, [fix, pack.pois, settings.maxDistanceMeters, enabledCategories]);
+
+  const onLayout = (event: LayoutChangeEvent) => {
+    const { width, height } = event.nativeEvent.layout;
+    setSize({ width, height });
+  };
+
+  const openPoi = (item: ProjectedPoi) => {
+    setSelected(item);
+    setSettingsOpen(false);
+  };
+
+  const openPoiFromList = (poi: PointOfInterest) => {
+    const existing = projected.find((item) => item.poi.id === poi.id);
+    if (existing) {
+      openPoi(existing);
+      return;
+    }
+    if (!fix) {
+      return;
+    }
+    const rebuilt = projectNearbyPois({
+      user: fix,
+      userElevationM: userElevation,
+      headingDeg: orientation.headingDeg,
+      pitchDeg: orientation.pitchDeg,
+      camera,
+      pois: [poi],
+      dem: pack.dem,
+      maxDistanceMeters: settings.maxDistanceMeters,
+      enabledCategories: new Set([poi.category]),
+    })[0];
+    if (rebuilt) {
+      openPoi(rebuilt);
+    }
+  };
 
   return (
-    <GestureHandlerRootView style={styles.container}>
-      <PinchGestureHandler onGestureEvent={handlePinchGesture} onHandlerStateChange={handlePinchGesture}>
-        <View style={styles.container}>
-          {/* AR Scene */}
-          <ErrorBoundary>
-            <ViroARSceneNavigator
-              autofocus
-              initialScene={{
-                scene: HikARScene as any,
-              }}
-              viroAppProps={{
-                userLocation: location?.coords || null,
-                userHeading: location?.heading || 0,
-                onPOISelect: handlePOISelect,
-                maxDistance: settings.maxRenderDistance,
-                zoomLevel: zoomLevel,
-                enabledTypes: settings.enabledTypes,
-              }}
-              style={styles.arView}
+    <View style={styles.root} onLayout={onLayout}>
+      {!mapOpen && <CameraPreview active={!mapOpen && !settingsOpen} />}
+
+      {!mapOpen && (
+        <View style={styles.overlay} pointerEvents="box-none">
+          <View style={[styles.topChrome, { paddingTop: insets.top + 8 }]}>
+            <CompassTape headingDeg={orientation.headingDeg} />
+            <StatusPill
+              accuracyMeters={fix?.accuracyMeters}
+              packName={pack.manifest.name}
+              gpsError={error}
             />
-          </ErrorBoundary>
-
-          {/* POI Detail Modal */}
-          <POIDetailModal
-            poi={selectedPOI}
-            visible={modalVisible}
-            onClose={handleCloseModal}
-          />
-
-          {/* Zoom Controls */}
-          <View style={styles.zoomControls}>
-            <TouchableOpacity style={styles.zoomButton} onPress={handleZoomOut}>
-              <Text style={styles.zoomButtonText}>-</Text>
-            </TouchableOpacity>
-            <Text style={styles.zoomLabel}>{Math.round(zoomLevel * 100)}%</Text>
-            <TouchableOpacity style={styles.zoomButton} onPress={handleZoomIn}>
-              <Text style={styles.zoomButtonText}>+</Text>
-            </TouchableOpacity>
           </View>
 
-          {/* Compass */}
-          {settings.showCompass && (
-            <View style={styles.compassContainer}>
-              <View style={styles.compassCircle}>
-                <Text
-                  style={[
-                    styles.compassArrow,
-                    { transform: [{ rotate: `${-compassHeading}deg` }] }
-                  ]}
-                >
-                  ↑
-                </Text>
-              </View>
-            </View>
+          {projected.map((item) =>
+            item.onScreen ? (
+              <PoiBadge
+                key={item.poi.id}
+                item={item}
+                units={settings.units}
+                onPress={openPoi}
+              />
+            ) : (
+              <EdgeIndicator key={item.poi.id} item={item} onPress={openPoi} />
+            ),
           )}
 
-          {/* Debug Overlay */}
+          <View style={[styles.bottomChrome, { paddingBottom: insets.bottom + 16 }]}>
+            <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>
+              <Text style={styles.chromeText}>Filters</Text>
+            </Pressable>
+            <Pressable
+              style={styles.chromeButton}
+              onPress={() => {
+                setMapFocus(null);
+                setMapOpen(true);
+              }}
+            >
+              <Text style={styles.chromeText}>Map</Text>
+            </Pressable>
+          </View>
+
           {settings.showDebug && (
-            <View style={styles.debugOverlay}>
-              <Text style={styles.debugText}>Heading: {compassHeading}° {getCardinalDirection(compassHeading)}</Text>
+            <View style={styles.debug}>
               <Text style={styles.debugText}>
-                Lat: {location?.coords?.latitude?.toFixed(5) ?? 'N/A'}
+                hdg {orientation.headingDeg.toFixed(1)}° mag {orientation.magneticHeadingDeg.toFixed(1)}°
               </Text>
               <Text style={styles.debugText}>
-                Lng: {location?.coords?.longitude?.toFixed(5) ?? 'N/A'}
+                pitch {orientation.pitchDeg.toFixed(1)}° elev {userElevation.toFixed(0)} m
               </Text>
               <Text style={styles.debugText}>
-                Alt: {location?.coords?.altitude?.toFixed(0) ?? 'N/A'}m
+                {fix ? `${fix.latitude.toFixed(5)}, ${fix.longitude.toFixed(5)}` : 'no fix'}
               </Text>
-              <Text style={styles.debugText}>
-                Accuracy: {location?.accuracy?.toFixed(0) ?? 'N/A'}m
-              </Text>
-              <Text style={styles.debugText}>Zoom: {(zoomLevel * 100).toFixed(0)}%</Text>
             </View>
           )}
 
-          {/* Settings Button */}
-          <TouchableOpacity
-            style={styles.settingsButton}
-            onPress={() => setSettingsVisible(true)}
-          >
-            <Text style={styles.settingsIcon}>⚙</Text>
-          </TouchableOpacity>
-
-          {/* Settings Modal */}
-          <SettingsModal
-            visible={settingsVisible}
-            onClose={() => setSettingsVisible(false)}
-            settings={settings}
-            onSettingsChange={setSettings}
-          />
+          {loading && !fix && (
+            <View style={styles.loading}>
+              <Text style={styles.loadingText}>Finding GPS…</Text>
+            </View>
+          )}
         </View>
-      </PinchGestureHandler>
-    </GestureHandlerRootView>
+      )}
+
+      {mapOpen && (
+        <OfflineTopoMap
+          pack={pack}
+          user={fix}
+          headingDeg={orientation.headingDeg}
+          pois={pack.pois}
+          enabledCategories={enabledCategories}
+          carPin={carPin}
+          focus={mapFocus}
+          onSelectPoi={openPoiFromList}
+          onDropCar={() => {
+            const next = carPin || !fix ? null : { latitude: fix.latitude, longitude: fix.longitude };
+            setCarPin(next);
+            saveCarPin(next).catch(() => undefined);
+          }}
+          onClose={() => setMapOpen(false)}
+        />
+      )}
+
+      <PoiDetailSheet
+        item={selected}
+        units={settings.units}
+        onClose={() => setSelected(null)}
+        onShowOnMap={(item) => {
+          setSelected(null);
+          setMapFocus({
+            latitude: item.poi.latitude,
+            longitude: item.poi.longitude,
+          });
+          setMapOpen(true);
+        }}
+      />
+
+      <FilterSettingsSheet
+        visible={settingsOpen}
+        settings={settings}
+        nearby={nearby}
+        packName={pack.manifest.name}
+        packVersion={pack.manifest.version}
+        onChange={persistSettings}
+        onClose={() => setSettingsOpen(false)}
+        onSelectPoi={openPoiFromList}
+        onOpenAlign={() => {
+          setSettingsOpen(false);
+          setAlignOpen(true);
+        }}
+      />
+
+      {alignOpen && fix && (
+        <TapToAlign
+          user={fix}
+          headingDeg={orientation.headingDeg}
+          pois={pack.pois}
+          onClose={() => setAlignOpen(false)}
+          onAlign={(offset) => {
+            const next = alignOffset + offset;
+            setAlignOffset(next);
+            saveAlignOffset(next).catch(() => undefined);
+            setAlignOpen(false);
+          }}
+        />
+      )}
+    </View>
   );
-};
-
-
-// Status bar height for positioning
-const STATUSBAR_HEIGHT = Platform.OS === 'android' ? (StatusBar.currentHeight || 24) : 44;
-const TOP_OFFSET = STATUSBAR_HEIGHT + 12;
+}
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
     backgroundColor: '#000',
   },
-  arView: {
-    flex: 1,
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
   },
-  zoomControls: {
-    position: 'absolute',
-    bottom: 40,
-    alignSelf: 'center',
-    flexDirection: 'row',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-    borderRadius: 25,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
+  topChrome: {
     alignItems: 'center',
+    gap: 8,
   },
-  zoomButton: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255,255,255,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginHorizontal: 8,
-  },
-  zoomButtonText: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: '#333',
-  },
-  zoomLabel: {
-    color: '#fff',
-    fontSize: 14,
-    fontWeight: '600',
-    marginHorizontal: 8,
-    minWidth: 45,
-    textAlign: 'center',
-  },
-  compassContainer: {
+  bottomChrome: {
     position: 'absolute',
-    top: TOP_OFFSET,
-    right: 24,
-    zIndex: 10,
-  },
-  compassCircle: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#2196F3',
-  },
-  compassArrow: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#D32F2F',
-    textAlign: 'center',
-    includeFontPadding: false,
-    textAlignVertical: 'center',
-    lineHeight: 34,
-  },
-  debugOverlay: {
-    position: 'absolute',
-    bottom: 100,
     left: 16,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    right: 16,
+    bottom: 0,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  chromeButton: {
+    backgroundColor: 'rgba(10,12,10,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+  },
+  chromeText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  debug: {
+    position: 'absolute',
+    left: 12,
+    bottom: 78,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    padding: 8,
     borderRadius: 8,
-    padding: 10,
-    minWidth: 140,
   },
   debugText: {
-    color: '#0f0',
-    fontSize: 12,
+    color: '#86EFAC',
     fontFamily: 'monospace',
-    lineHeight: 18,
+    fontSize: 11,
   },
-  settingsButton: {
+  loading: {
     position: 'absolute',
-    top: TOP_OFFSET,
-    left: 24,
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    backgroundColor: 'rgba(255,255,255,0.85)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderWidth: 2,
-    borderColor: '#2196F3',
+    top: '48%',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.5)',
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
   },
-  settingsIcon: {
-    fontSize: 24,
-    color: '#333',
+  loadingText: {
+    color: '#fff',
+    fontWeight: '600',
   },
 });
-
-export default HikARScreen;

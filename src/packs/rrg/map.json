@@ -1,0 +1,6 @@
+{
+  "styleName": "rrg-offline-topo",
+  "attribution": "Elevation: USGS 3DEP. Trails and POIs: HikAR curated pack.",
+  "hillshade": true,
+  "contourIntervalMeters": 20
+}

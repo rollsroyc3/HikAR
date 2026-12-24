@@ -1,118 +1,77 @@
-# HikAR - Augmented Reality Hiking Companion
+# HikAR
 
-**HikAR** is an Augmented Reality hiking companion app that overlays hiking trail information, landmarks, and points of interest (POIs) onto your camera view in real-time.
+Camera-first hiking companion for Red River Gorge. HikAR opens straight into the live viewfinder and overlays nearby arches, overlooks, trailheads, and other landmarks using GPS, a fused compass, and a bundled elevation grid. The Red River Gorge park pack works offline when cell service drops.
 
 ## Features
 
-- **AR Visualization** — View trails, viewpoints, summits, waterfalls, and other landmarks overlaid on your live camera feed using your phone's compass and location
-- **Point of Interest Categories** — Display filtering for attractions, facilities, safety markers, parking, restrooms, shelters, campsites, and more
-- **Dynamic Distance Filtering** — Shows relevant POIs within a configurable radius (default ~10 miles)
-- **Interactive UI** — Tap on POIs to view details in a modal, adjust zoom levels, and toggle settings
-- **Compass Integration** — Real-time heading updates to accurately position AR markers
-- **Settings Panel** — Control debug info, location mocking for testing, and POI categories
-- **Mock Location Support** — Great for development and testing from anywhere
+- Live camera viewfinder with 2D AR labels placed by true bearing and terrain pitch
+- Magnetic declination correction and Tap-to-Align calibration
+- DEM elevation lookup and ridge line-of-sight occlusion
+- Offline topo map with category pins, view cone, and Drop Car
+- Hiking-first POI pack; restaurants and shops stay on an optional layer
+- Multi-park `ParkPack` layout so later parks are data, not a rewrite
 
-<img src="./docs/hikar-screenshot.png" alt="HikAR AR View Screenshot" width="30%" />
-
-## Technology Stack
-
-- **React Native** — Cross-platform mobile development
-- **Viro** (@reactvision/react-viro) — AR framework for iOS and Android
-- **TypeScript** — Type-safe development
-- **Expo** — Managed development environment
-
-# Getting Started
-
-> **Note**: Make sure you have completed the [Set Up Your Environment](https://reactnative.dev/docs/set-up-your-environment) guide before proceeding.
-
-## Step 1: Start Metro
-
-First, you will need to run **Metro**, the JavaScript build tool for React Native.
-
-To start the Metro dev server, run the following command from the root of your React Native project:
+## Getting started
 
 ```sh
-# Using npm
-npm start
-
-# OR using Yarn
-yarn start
-```
-
-## Step 2: Build and run your app
-
-With Metro running, open a new terminal window/pane from the root of your React Native project, and use one of the following commands to build and run your Android or iOS app:
-
-### Android
-
-```sh
-# Using npm
-npm run android
-
-# OR using Yarn
-yarn android
+npm install
 ```
 
 ### iOS
 
-For iOS, remember to install CocoaPods dependencies (this only needs to be run on first clone or after updating native deps).
-
-The first time you create a new project, run the Ruby bundler to install CocoaPods itself:
-
 ```sh
 bundle install
-```
-
-Then, and every time you update your native dependencies, run:
-
-```sh
-bundle exec pod install
-```
-
-For more information, please visit [CocoaPods Getting Started guide](https://guides.cocoapods.org/using/getting-started.html).
-
-```sh
-# Using npm
+cd ios && bundle exec pod install && cd ..
 npm run ios
-
-# OR using Yarn
-yarn ios
 ```
 
-If everything is set up correctly, you should see your new app running in the Android Emulator, iOS Simulator, or your connected device.
+### Android
 
-This is one way to run your app — you can also build it directly from Android Studio or Xcode.
+```sh
+npm run android
+```
 
-## Step 3: Modify your app
+## Native rebuild notes
 
-Now that you have successfully run the app, let's make changes!
+After pulling this branch:
 
-Open `App.tsx` in your text editor of choice and make some changes. When you save, your app will automatically update and reflect these changes — this is powered by [Fast Refresh](https://reactnative.dev/docs/fast-refresh).
+1. `npm install`
+2. iOS: `cd ios && bundle exec pod install`
+3. Rebuild the native app. Metro reload is not enough after VisionCamera / MapLibre changes.
+4. Grant camera and location permissions on first launch.
 
-When you want to forcefully reload, for example to reset the state of your app, you can perform a full reload:
+VisionCamera needs `NSCameraUsageDescription` (iOS) and `CAMERA` (Android). MapLibre needs `$MLRN.post_install(installer)` in the iOS Podfile, which is already wired.
 
-- **Android**: Press the <kbd>R</kbd> key twice or select **"Reload"** from the **Dev Menu**, accessed via <kbd>Ctrl</kbd> + <kbd>M</kbd> (Windows/Linux) or <kbd>Cmd ⌘</kbd> + <kbd>M</kbd> (macOS).
-- **iOS**: Press <kbd>R</kbd> in iOS Simulator.
+## Offline data
 
-## Congratulations! :tada:
+The Red River Gorge pack lives in `src/packs/rrg/`:
 
-You've successfully run and modified your React Native App. :partying_face:
+- `manifest.json` — bounds, center, magnetic declination
+- `pois.json` — curated hiking POIs
+- `dem.json` — compact SRTM elevation grid sampled for the gorge
+- `map.json` — offline topo config
 
-### Now what?
+Regenerate the elevation grid when you have network:
 
-- If you want to add this new React Native code to an existing application, check out the [Integration guide](https://reactnative.dev/docs/integration-with-existing-apps).
-- If you're curious to learn more about React Native, check out the [docs](https://reactnative.dev/docs/getting-started).
+```sh
+npm run generate:dem
+```
 
-# Troubleshooting
+The generator downloads the SRTM tile for N37W084, with USGS 3DEP point queries and a synthetic fallback if that download is unavailable.
 
-If you're having issues getting the above steps to work, see the [Troubleshooting](https://reactnative.dev/docs/troubleshooting) page.
+## Tests
 
-# Learn More
+```sh
+npx tsc --noEmit
+npm test
+```
 
-To learn more about React Native, take a look at the following resources:
+## Adding another park
 
-- [React Native Website](https://reactnative.dev) - learn more about React Native.
-- [Getting Started](https://reactnative.dev/docs/environment-setup) - an **overview** of React Native and how setup your environment.
-- [Learn the Basics](https://reactnative.dev/docs/getting-started) - a **guided tour** of the React Native **basics**.
-- [Blog](https://reactnative.dev/blog) - read the latest official React Native **Blog** posts.
-- [`@facebook/react-native`](https://github.com/facebook/react-native) - the Open Source; GitHub **repository** for React Native.
+1. Create `src/packs/<park-id>/` with the same four files.
+2. Register the pack in `PackManager`.
+3. Keep POI categories within the shared hiking set.
+
+## Device testing
+
+Use a Pixel 9 Pro or an iPhone outdoors in the gorge if possible. Confirm labels sit on the correct ridges, Tap-to-Align corrects compass bias, the map toggle returns to camera, and the app still labels POIs in airplane mode.

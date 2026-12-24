@@ -1,0 +1,23 @@
+{
+  "id": "red-river-gorge",
+  "name": "Red River Gorge",
+  "region": "Daniel Boone National Forest, Kentucky",
+  "version": "1.0.0",
+  "boundingBox": {
+    "west": -83.86,
+    "south": 37.70,
+    "east": -83.52,
+    "north": 37.88
+  },
+  "center": {
+    "latitude": 37.80,
+    "longitude": -83.64
+  },
+  "magneticDeclinationDeg": -6.5,
+  "defaultMaxDistanceMeters": 12875,
+  "map": {
+    "minZoom": 10,
+    "maxZoom": 16,
+    "defaultZoom": 12.4
+  }
+}

@@ -1,0 +1,301 @@
+import React from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
+} from 'react-native';
+import Slider from '@react-native-community/slider';
+import {
+  ALL_CATEGORIES,
+  CATEGORY_LABELS,
+  PoiCategory,
+  PointOfInterest,
+  UnitsSystem,
+} from '../../types';
+import { formatDistance } from '../../geo/units';
+import { CategoryIcon } from '../icons/CategoryIcon';
+import { AppSettings } from '../../storage/settings';
+
+interface NearbyItem extends PointOfInterest {
+  distanceMeters: number;
+}
+
+interface FilterSettingsSheetProps {
+  visible: boolean;
+  settings: AppSettings;
+  nearby: NearbyItem[];
+  packName: string;
+  packVersion: string;
+  onChange: (settings: AppSettings) => void;
+  onClose: () => void;
+  onSelectPoi: (poi: PointOfInterest) => void;
+  onOpenAlign: () => void;
+}
+
+export function FilterSettingsSheet({
+  visible,
+  settings,
+  nearby,
+  packName,
+  packVersion,
+  onChange,
+  onClose,
+  onSelectPoi,
+  onOpenAlign,
+}: FilterSettingsSheetProps) {
+  if (!visible) {
+    return null;
+  }
+
+  const enabled = new Set(settings.enabledCategories);
+
+  const toggleCategory = (category: PoiCategory) => {
+    const next = new Set(enabled);
+    if (next.has(category)) {
+      next.delete(category);
+    } else {
+      next.add(category);
+    }
+    onChange({ ...settings, enabledCategories: Array.from(next) });
+  };
+
+  return (
+    <View style={styles.sheet}>
+      <View style={styles.header}>
+        <Text style={styles.title}>Filters & Settings</Text>
+        <Pressable onPress={onClose}>
+          <Text style={styles.close}>Done</Text>
+        </Pressable>
+      </View>
+      <ScrollView contentContainerStyle={styles.content}>
+        <Text style={styles.section}>Categories</Text>
+        <View style={styles.chips}>
+          {ALL_CATEGORIES.map((category) => {
+            const on = enabled.has(category);
+            return (
+              <Pressable
+                key={category}
+                onPress={() => toggleCategory(category)}
+                style={[styles.chip, on && styles.chipOn]}
+              >
+                <CategoryIcon category={category} size={14} />
+                <Text style={styles.chipText}>{CATEGORY_LABELS[category]}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={styles.section}>
+          Max distance · {formatDistance(settings.maxDistanceMeters, settings.units)}
+        </Text>
+        <Slider
+          minimumValue={800}
+          maximumValue={24140}
+          value={settings.maxDistanceMeters}
+          onValueChange={(value) =>
+            onChange({ ...settings, maxDistanceMeters: Math.round(value) })
+          }
+          minimumTrackTintColor="#F0B429"
+          maximumTrackTintColor="rgba(255,255,255,0.2)"
+        />
+
+        <View style={styles.row}>
+          <Text style={styles.rowLabel}>Units</Text>
+          <Pressable
+            onPress={() =>
+              onChange({
+                ...settings,
+                units: settings.units === 'imperial' ? 'metric' : 'imperial',
+              })
+            }
+            style={styles.unitToggle}
+          >
+            <Text style={styles.unitText}>
+              {settings.units === 'imperial' ? 'mi / ft' : 'km / m'}
+            </Text>
+          </Pressable>
+        </View>
+
+        <Pressable style={styles.alignButton} onPress={onOpenAlign}>
+          <Text style={styles.alignText}>Tap to Align compass</Text>
+        </Pressable>
+
+        <Text style={styles.section}>Nearby</Text>
+        {nearby.slice(0, 18).map((poi) => (
+          <Pressable
+            key={poi.id}
+            style={styles.nearbyRow}
+            onPress={() => onSelectPoi(poi)}
+          >
+            <CategoryIcon category={poi.category} size={14} />
+            <Text style={styles.nearbyName}>{poi.name}</Text>
+            <Text style={styles.nearbyDist}>
+              {formatDistance(poi.distanceMeters, settings.units)}
+            </Text>
+          </Pressable>
+        ))}
+
+        <Text style={styles.section}>Offline pack</Text>
+        <Text style={styles.packMeta}>
+          {packName} · v{packVersion} · bundled, works without cell service
+        </Text>
+
+        <View style={styles.row}>
+          <View>
+            <Text style={styles.rowLabel}>Developer tools</Text>
+            <Text style={styles.hint}>Mock GPS and debug overlay for indoor testing</Text>
+          </View>
+          <Switch
+            value={settings.developerMode}
+            onValueChange={(developerMode) =>
+              onChange({
+                ...settings,
+                developerMode,
+                mockLocation: developerMode ? settings.mockLocation : false,
+                showDebug: developerMode ? settings.showDebug : false,
+              })
+            }
+          />
+        </View>
+        {settings.developerMode && (
+          <>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Mock location</Text>
+              <Switch
+                value={settings.mockLocation}
+                onValueChange={(mockLocation) => onChange({ ...settings, mockLocation })}
+              />
+            </View>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Debug overlay</Text>
+              <Switch
+                value={settings.showDebug}
+                onValueChange={(showDebug) => onChange({ ...settings, showDebug })}
+              />
+            </View>
+          </>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  sheet: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(10,12,10,0.96)',
+    paddingTop: 54,
+  },
+  header: {
+    paddingHorizontal: 18,
+    paddingBottom: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  title: {
+    color: '#fff',
+    fontSize: 20,
+    fontWeight: '800',
+  },
+  close: {
+    color: '#F0B429',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  content: {
+    paddingHorizontal: 18,
+    paddingBottom: 40,
+  },
+  section: {
+    color: 'rgba(255,255,255,0.55)',
+    textTransform: 'uppercase',
+    fontSize: 12,
+    letterSpacing: 0.8,
+    marginTop: 18,
+    marginBottom: 10,
+  },
+  chips: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  chipOn: {
+    backgroundColor: 'rgba(240,180,41,0.22)',
+  },
+  chipText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
+  row: {
+    marginTop: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  rowLabel: {
+    color: '#fff',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  hint: {
+    color: 'rgba(255,255,255,0.5)',
+    fontSize: 12,
+    marginTop: 2,
+    maxWidth: 240,
+  },
+  unitToggle: {
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  unitText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  alignButton: {
+    marginTop: 16,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: 12,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  alignText: {
+    color: '#fff',
+    fontWeight: '700',
+  },
+  nearbyRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: 'rgba(255,255,255,0.08)',
+  },
+  nearbyName: {
+    color: '#fff',
+    flex: 1,
+    fontWeight: '600',
+  },
+  nearbyDist: {
+    color: 'rgba(255,255,255,0.6)',
+  },
+  packMeta: {
+    color: 'rgba(255,255,255,0.75)',
+    lineHeight: 20,
+  },
+});

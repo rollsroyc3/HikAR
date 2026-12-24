@@ -1,89 +1,148 @@
-// Types for HikAR app
+export type PoiCategory =
+  | 'arch'
+  | 'overlook'
+  | 'trailhead'
+  | 'campsite'
+  | 'water'
+  | 'parking'
+  | 'junction'
+  | 'business';
 
-export interface Coordinates {
+export type UnitsSystem = 'imperial' | 'metric';
+
+export interface LatLon {
   latitude: number;
   longitude: number;
-  altitude?: number;
 }
 
-// Main POI categories
-export type POICategory = 'attraction' | 'trail' | 'facility' | 'safety' | 'business';
+export interface BoundingBox {
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+}
 
-// Specific POI types within each category
-export type POIType = 
-  // Attraction: scenic and natural features
-  | 'viewpoint'
-  | 'summit'
-  | 'arch'
-  | 'waterfall'
-  | 'cave'
-  | 'climbing'
-  // Trail: navigation points
-  | 'trailhead'
-  | 'junction'
-  // Facility: infrastructure
-  | 'parking'
-  | 'restroom'
-  | 'shelter'
-  | 'campsite'
-  | 'picnic'
-  | 'ranger_station'
-  // Safety: hazards and resources
-  | 'hazard'
-  | 'water_source'
-  // Business: food, retail, etc
-  | 'restaurant'
-  | 'shop'
-  | 'store';
-
-// Map POI types to their category
-export const POI_CATEGORY_MAP: Record<POIType, POICategory> = {
-  // Attractions
-  viewpoint: 'attraction',
-  summit: 'attraction',
-  arch: 'attraction',
-  waterfall: 'attraction',
-  cave: 'attraction',
-  climbing: 'attraction',
-  // Trail
-  trailhead: 'trail',
-  junction: 'trail',
-  // Facility
-  parking: 'facility',
-  restroom: 'facility',
-  shelter: 'facility',
-  campsite: 'facility',
-  picnic: 'facility',
-  ranger_station: 'facility',
-  // Safety
-  hazard: 'safety',
-  water_source: 'safety',
-  // Business
-  restaurant: 'business',
-  shop: 'business',
-  store: 'business',
-};
+export interface ParkManifest {
+  id: string;
+  name: string;
+  region: string;
+  version: string;
+  boundingBox: BoundingBox;
+  center: LatLon;
+  magneticDeclinationDeg: number;
+  defaultMaxDistanceMeters: number;
+  map: {
+    minZoom: number;
+    maxZoom: number;
+    defaultZoom: number;
+  };
+}
 
 export interface PointOfInterest {
   id: string;
   name: string;
-  description: string;
-  type: POIType;
-  coordinates: Coordinates;
-  elevation?: number; // in feet
-  difficulty?: 'easy' | 'moderate' | 'difficult';
-  distance?: number; // distance from user in meters
-  imageUrl?: string;
+  category: PoiCategory;
+  latitude: number;
+  longitude: number;
+  /** Optional surveyed elevation in meters. DEM is preferred at runtime. */
+  elevationMeters?: number;
+  notability: 1 | 2 | 3 | 4 | 5;
+  note: string;
+  layer?: 'hiking' | 'business';
 }
 
-export interface ARMarkerProps {
+export interface ElevationGrid {
+  id: string;
+  source: string;
+  units: 'meters';
+  crs: 'EPSG:4326';
+  nodata: number;
+  west: number;
+  south: number;
+  east: number;
+  north: number;
+  cols: number;
+  rows: number;
+  minElevation: number;
+  maxElevation: number;
+  elevations: number[];
+}
+
+export interface OfflineMapConfig {
+  styleName: string;
+  attribution: string;
+  hillshade: boolean;
+  contourIntervalMeters: number;
+}
+
+export interface ParkPack {
+  manifest: ParkManifest;
+  pois: PointOfInterest[];
+  dem: ElevationGrid;
+  map: OfflineMapConfig;
+}
+
+export interface UserFix {
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  altitudeMeters?: number;
+  timestamp: number;
+}
+
+export interface DeviceOrientation {
+  /** True heading of the back camera, degrees clockwise from true north. */
+  headingDeg: number;
+  /** Camera pitch, degrees. 0 = horizon, positive = looking up. */
+  pitchDeg: number;
+  magneticHeadingDeg: number;
+  accuracy: 'high' | 'medium' | 'low' | 'unavailable';
+}
+
+export interface ProjectedPoi {
   poi: PointOfInterest;
-  position: [number, number, number];
-  onSelect?: (poi: PointOfInterest) => void;
+  distanceMeters: number;
+  bearingDeg: number;
+  pitchDeg: number;
+  elevationMeters: number;
+  elevationDeltaMeters: number;
+  visible: boolean;
+  onScreen: boolean;
+  x: number;
+  y: number;
+  edgeAngleDeg: number;
 }
 
-export interface UserLocation {
-  coords: Coordinates;
-  heading: number | null;
-  accuracy: number;
-}
+export const HIKING_CATEGORIES: PoiCategory[] = [
+  'arch',
+  'overlook',
+  'trailhead',
+  'campsite',
+  'water',
+  'parking',
+  'junction',
+];
+
+export const ALL_CATEGORIES: PoiCategory[] = [...HIKING_CATEGORIES, 'business'];
+
+export const CATEGORY_LABELS: Record<PoiCategory, string> = {
+  arch: 'Arch',
+  overlook: 'Overlook',
+  trailhead: 'Trailhead',
+  campsite: 'Campsite',
+  water: 'Water',
+  parking: 'Parking',
+  junction: 'Junction',
+  business: 'Business',
+};
+
+export const CATEGORY_COLORS: Record<PoiCategory, string> = {
+  arch: '#F0B429',
+  overlook: '#7DD3FC',
+  trailhead: '#86EFAC',
+  campsite: '#FDBA74',
+  water: '#67E8F9',
+  parking: '#93C5FD',
+  junction: '#C4B5FD',
+  business: '#F9A8D4',
+};

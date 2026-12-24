@@ -1,32 +1,21 @@
-/**
- * HikAR - Augmented Reality Hiking App
- * View hiking trails, viewpoints, and POIs through AR
- *
- * @format
- */
-
 import React from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { HikARScreen } from './src/screens';
+import { HikARScreen } from './src/screens/HikARScreen';
 
 function App() {
   return (
-    <SafeAreaProvider>
-      <StatusBar
-        barStyle="light-content"
-        backgroundColor="transparent"
-        translucent
-      />
-      <View style={styles.container}>
+    <View style={styles.root}>
+      <SafeAreaProvider>
+        <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
         <HikARScreen />
-      </View>
-    </SafeAreaProvider>
+      </SafeAreaProvider>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
+  root: {
     flex: 1,
     backgroundColor: '#000',
   },
