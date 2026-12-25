@@ -6,7 +6,7 @@ import {
   PointOfInterest,
   ProjectedPoi,
 } from '../types';
-import { resolveElevation } from '../geo/dem';
+import { resolveElevation, usesRidgeElevation } from '../geo/dem';
 import { bearingDegrees, distanceMeters } from '../geo/haversine';
 import { checkLineOfSight } from '../geo/los';
 import { pitchDegrees } from '../geo/pitch';
@@ -65,7 +65,7 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
       dem,
       { latitude: poi.latitude, longitude: poi.longitude },
       poi.elevationMeters,
-      true,
+      usesRidgeElevation(poi.category),
     );
     const bearingDeg = bearingDegrees(user, poi);
     const pitch = pitchDegrees(userElevationM, elevationMeters, distance);

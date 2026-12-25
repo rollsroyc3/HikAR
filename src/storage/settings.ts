@@ -45,9 +45,22 @@ export async function loadSettings(): Promise<AppSettings> {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      enabledCategories: (parsed.enabledCategories ?? DEFAULT_SETTINGS.enabledCategories).filter(
-        (category): category is PoiCategory => ALL_CATEGORIES.includes(category),
-      ),
+      enabledCategories: (() => {
+        const enabled = (parsed.enabledCategories ?? DEFAULT_SETTINGS.enabledCategories).filter(
+          (category): category is PoiCategory => ALL_CATEGORIES.includes(category),
+        );
+        const previousDefault = ALL_CATEGORIES.filter(
+          (category) => category !== 'business' && category !== 'waterfall',
+        );
+        const looksLikePreviousDefault =
+          parsed.enabledCategories != null &&
+          previousDefault.every((category) => enabled.includes(category)) &&
+          enabled.length === previousDefault.length;
+        if (looksLikePreviousDefault) {
+          enabled.push('waterfall');
+        }
+        return enabled;
+      })(),
       mockLocation: Boolean(parsed.developerMode && parsed.mockLocation),
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),

@@ -4,6 +4,7 @@ export type PoiCategory =
   | 'trailhead'
   | 'campsite'
   | 'water'
+  | 'waterfall'
   | 'parking'
   | 'junction'
   | 'business';
@@ -123,6 +124,7 @@ export const HIKING_CATEGORIES: PoiCategory[] = [
   'trailhead',
   'campsite',
   'water',
+  'waterfall',
   'parking',
   'junction',
 ];
@@ -135,6 +137,7 @@ export const CATEGORY_LABELS: Record<PoiCategory, string> = {
   trailhead: 'Trailhead',
   campsite: 'Campsite',
   water: 'Water',
+  waterfall: 'Waterfall',
   parking: 'Parking',
   junction: 'Junction',
   business: 'Business',
@@ -146,6 +149,7 @@ export const CATEGORY_COLORS: Record<PoiCategory, string> = {
   trailhead: '#86EFAC',
   campsite: '#FDBA74',
   water: '#67E8F9',
+  waterfall: '#38BDF8',
   parking: '#93C5FD',
   junction: '#C4B5FD',
   business: '#F9A8D4',

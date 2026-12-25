@@ -1,4 +1,8 @@
-import { ElevationGrid, LatLon } from '../types';
+import { ElevationGrid, LatLon, PoiCategory } from '../types';
+
+export function usesRidgeElevation(category: PoiCategory): boolean {
+  return category === 'overlook' || category === 'arch';
+}
 import { clamp } from './angles';
 
 export function isInsideGrid(grid: ElevationGrid, point: LatLon): boolean {

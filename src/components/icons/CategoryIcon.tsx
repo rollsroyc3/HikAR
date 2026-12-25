@@ -9,6 +9,7 @@ export const CATEGORY_ICON_MARKS: Record<PoiCategory, string> = {
   trailhead: 'trailhead',
   campsite: 'campsite',
   water: 'water',
+  waterfall: 'waterfall',
   parking: 'parking',
   junction: 'junction',
   business: 'business',
@@ -81,6 +82,20 @@ export function CategoryIcon({
           strokeWidth={sw}
           strokeLinejoin="round"
         />
+      )}
+      {category === 'waterfall' && (
+        <>
+          <Path d="M5 5 H19" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+          <Path d="M8 5 V14" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+          <Path d="M12 5 V17" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+          <Path d="M16 5 V13" stroke={stroke} strokeWidth={sw} strokeLinecap="round" />
+          <Path
+            d="M7 19 C9 17 11 20 13 18 C15 16 17 19 18 18"
+            stroke={stroke}
+            strokeWidth={sw}
+            strokeLinecap="round"
+          />
+        </>
       )}
       {category === 'parking' && (
         <>

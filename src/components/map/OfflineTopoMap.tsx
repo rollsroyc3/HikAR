@@ -18,7 +18,7 @@ import {
 } from '../../types';
 import { buildContours, buildHillshadePolygons } from '../../geo/contours';
 import { destinationPoint, distanceMeters } from '../../geo/haversine';
-import { resolveElevation } from '../../geo/dem';
+import { resolveElevation, usesRidgeElevation } from '../../geo/dem';
 import { formatDistance, formatElevationDelta } from '../../geo/units';
 import { UnitsSystem } from '../../types';
 import { CategoryIcon } from '../icons/CategoryIcon';
@@ -148,7 +148,7 @@ export function OfflineTopoMap({
           pack.dem,
           selectedPoi,
           selectedPoi.elevationMeters,
-          true,
+          usesRidgeElevation(selectedPoi.category),
         ) - userElevationM
       : null;
 
