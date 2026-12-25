@@ -130,12 +130,6 @@ export function OfflineTopoMap({
   const center = focus ?? user ?? pack.manifest.center;
   const offlineTerrain = showsOfflineTerrain(mapMode) && !renderCachedTopo;
   const visiblePois = pois.filter((poi) => enabledCategories.has(poi.category));
-  const orderedPois = selectedPoi
-    ? [
-        ...visiblePois.filter((poi) => poi.id !== selectedPoi.id),
-        ...visiblePois.filter((poi) => poi.id === selectedPoi.id),
-      ]
-    : visiblePois;
 
   useEffect(() => {
     if (!selectedPoi) {
@@ -240,27 +234,20 @@ export function OfflineTopoMap({
             />
           </GeoJSONSource>
         )}
-        {orderedPois.map((poi) => {
+        {visiblePois.map((poi) => {
           const selected = selectedPoi?.id === poi.id;
           return (
             <Marker
               key={poi.id}
               id={poi.id}
               lngLat={[poi.longitude, poi.latitude]}
-              anchor="bottom"
+              anchor="center"
               onPress={() => {
                 ignoreMapPressUntil.current = Date.now() + 350;
                 onSelectPoi(poi);
               }}
             >
               <View style={styles.markerWrap}>
-                {selected && (
-                  <View style={styles.namePill}>
-                    <Text style={styles.namePillText} numberOfLines={1}>
-                      {poi.name}
-                    </Text>
-                  </View>
-                )}
                 <View style={[styles.pin, selected && styles.pinSelected]}>
                   {selected && <View style={styles.pinHalo} />}
                   <CategoryIcon category={poi.category} size={selected ? 18 : 14} />
@@ -437,20 +424,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   markerWrap: {
+    width: 56,
+    height: 56,
     alignItems: 'center',
-  },
-  namePill: {
-    marginBottom: 4,
-    maxWidth: 160,
-    backgroundColor: 'rgba(10,12,10,0.88)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  namePillText: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '700',
+    justifyContent: 'center',
   },
   pin: {
     width: 28,
@@ -463,9 +440,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pinSelected: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     borderColor: '#F0B429',
     borderWidth: 3,
     zIndex: 4,
