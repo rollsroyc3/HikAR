@@ -225,7 +225,8 @@ export function HikARScreen() {
       dem: pack.dem,
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories: new Set([poi.category]),
-      hideBehindRidge: settings.hideBehindRidge,
+      // Nearby can list behind-ridge landmarks even while In sight is on.
+      hideBehindRidge: false,
     })[0];
     if (rebuilt) {
       openPoi(rebuilt);
