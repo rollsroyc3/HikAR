@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BackHandler,
   LayoutChangeEvent,
   Pressable,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { backActionConsumesPress, resolveBackAction } from '../navigation/backAction';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding, resolvedBottomInset } from '../layout/safeArea';
 import { packManager } from '../packs/PackManager';
@@ -228,6 +230,63 @@ export function HikARScreen() {
       openPoi(rebuilt);
     }
   };
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      const action = resolveBackAction({
+        hasCompletedOnboarding: settings.hasCompletedOnboarding,
+        introOpen,
+        settingsOpen,
+        detailOpen: selected != null,
+        clusterOpen: clusterItems != null,
+        alignOpen,
+        mapOpen,
+        mapSelectionOpen: mapSelectedPoi != null,
+      });
+      if (action === 'close-intro') {
+        if (settings.hasCompletedOnboarding) {
+          setIntroOpen(false);
+        }
+        return true;
+      }
+      if (action === 'close-align') {
+        setAlignOpen(false);
+        return true;
+      }
+      if (action === 'close-settings') {
+        setSettingsOpen(false);
+        return true;
+      }
+      if (action === 'close-detail') {
+        setSelected(null);
+        return true;
+      }
+      if (action === 'close-cluster') {
+        setClusterItems(null);
+        return true;
+      }
+      if (action === 'clear-map-selection') {
+        setMapSelectedPoi(null);
+        return true;
+      }
+      if (action === 'close-map') {
+        setMapOpen(false);
+        setMapSelectedPoi(null);
+        return true;
+      }
+      return !backActionConsumesPress(action);
+    });
+    return () => sub.remove();
+  }, [
+    settings.hasCompletedOnboarding,
+    introOpen,
+    settingsOpen,
+    selected,
+    clusterItems,
+    alignOpen,
+    mapOpen,
+    mapSelectedPoi,
+  ]);
 
   const finishIntro = async () => {
     const revisit = settings.hasCompletedOnboarding;
