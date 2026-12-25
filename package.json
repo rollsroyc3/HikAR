@@ -10,7 +10,8 @@
     "test": "jest",
     "typecheck": "tsc --noEmit",
     "generate:dem": "node scripts/generate-rrg-dem.mjs",
-    "generate:aurora-dem": "node scripts/generate-aurora-dem.mjs"
+    "generate:aurora-dem": "node scripts/generate-aurora-dem.mjs",
+    "generate:brand": "python3 scripts/generate-brand-assets.py"
   },
   "dependencies": {
     "@maplibre/maplibre-react-native": "^11.5.2",

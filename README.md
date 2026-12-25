@@ -78,6 +78,14 @@ npm test
 
 Regenerate that elevation grid with `npm run generate:aurora-dem`.
 
+## Brand assets
+
+Masters live in `assets/brand/`. Regenerate platform icons and splash images with:
+
+```sh
+npm run generate:brand
+```
+
 ## Device testing
 
 Use a Pixel 9 Pro or an iPhone outdoors in the gorge if possible. Confirm labels sit on the correct ridges, Tap-to-Align corrects compass bias, the map toggle returns to camera, and the app still labels POIs in airplane mode.
