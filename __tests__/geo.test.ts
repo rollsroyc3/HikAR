@@ -5,6 +5,12 @@ import { magneticToTrue } from '../src/geo/declination';
 import { smoothHeading } from '../src/geo/smoothing';
 import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
 import { boxesIntersect, declutterMarkers, markerBox } from '../src/ar/declutter';
+import {
+  edgeBoxesOverlap,
+  edgeIndicatorBox,
+  layoutEdgeIndicators,
+  MAX_EDGE_INDICATORS_PER_SIDE,
+} from '../src/ar/edgeIndicators';
 import { edgeSideForDelta, projectToScreen } from '../src/geo/projection';
 import {
   compassHeadingFromCounterClockwiseYaw,
@@ -250,7 +256,7 @@ describe('marker decluttering', () => {
     const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
 
     expect(labels).toHaveLength(2);
-    expect(labels.some((marker) => marker.showLeader)).toBe(true);
+    expect(labels.every((marker) => !marker.showLeader || marker.y !== marker.anchorY)).toBe(true);
     expect(clusters).toHaveLength(1);
     expect(clusters[0].clusterItems).toHaveLength(2);
     expect(Math.abs(labels[0].y - labels[1].y)).toBeGreaterThan(30);
@@ -506,6 +512,96 @@ describe('off-screen edge arrows', () => {
     const projected = projectToScreen(160, 40, 160, -20, camera);
     expect(projected.edgeSide).toBeNull();
     expect(projected.onScreen).toBe(true);
+  });
+});
+
+describe('marker pan tracking', () => {
+  it('moves a laid-out marker smoothly and monotonically as heading sweeps its bearing', () => {
+    const bearing = 180;
+    const xs: number[] = [];
+    for (let heading = 210; heading >= 150; heading -= 2) {
+      const screen = projectToScreen(bearing, 0, heading, 0, camera);
+      if (!screen.onScreen) {
+        continue;
+      }
+      const laidOut = declutterMarkers(
+        [
+          fakeProjected('sweep', screen.x, screen.y, {
+            bearingDeg: bearing,
+            onScreen: true,
+          }),
+        ],
+        { screenWidth: camera.width, screenHeight: camera.height },
+      );
+      expect(laidOut).toHaveLength(1);
+      expect(laidOut[0].x).toBeCloseTo(screen.x, 5);
+      if (xs.length > 0) {
+        const step = laidOut[0].x - xs[xs.length - 1];
+        expect(step).toBeGreaterThan(0);
+        expect(step).toBeLessThan(24);
+      }
+      xs.push(laidOut[0].x);
+    }
+    expect(xs.length).toBeGreaterThan(8);
+    expect(xs[xs.length - 1] - xs[0]).toBeGreaterThan(camera.width * 0.6);
+  });
+});
+
+describe('edge indicator layout', () => {
+  it('caps each edge and keeps indicator boxes from overlapping', () => {
+    const items = [
+      fakeProjected('veraestau', -20, 300, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 900,
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.1, longitude: -84.9, notability: 5, note: '' },
+      }),
+      fakeProjected('lesko', -18, 308, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 700,
+        poi: { id: 'lesko', name: 'Lesko Park', category: 'trailhead', latitude: 39.1, longitude: -84.88, notability: 4, note: '' },
+      }),
+      fakeProjected('subway', -16, 304, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 500,
+        poi: { id: 'subway', name: 'Subway Aurora', category: 'business', latitude: 39.1, longitude: -84.87, notability: 3, note: '' },
+      }),
+      fakeProjected('extra', -14, 312, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 1200,
+        poi: { id: 'extra', name: 'Extra', category: 'parking', latitude: 39.1, longitude: -84.86, notability: 2, note: '' },
+      }),
+    ];
+    const laidOut = layoutEdgeIndicators(items, 390, 844);
+    expect(laidOut.length).toBeLessThanOrEqual(MAX_EDGE_INDICATORS_PER_SIDE);
+    expect(laidOut.every((indicator) => indicator.side === 'left')).toBe(true);
+    for (let i = 0; i < laidOut.length; i++) {
+      for (let j = i + 1; j < laidOut.length; j++) {
+        expect(edgeBoxesOverlap(edgeIndicatorBox(laidOut[i]), edgeIndicatorBox(laidOut[j]))).toBe(false);
+        expect(Math.abs(laidOut[i].y - laidOut[j].y)).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+});
+
+describe('behind-ridge chip stacks', () => {
+  it('collapses a tight chip tower into a bounded stack and a +N pill', () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) =>
+      fakeProjected(id, 180 + index, 320, { visible: false }),
+    );
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const chips = laidOut.filter((marker) => marker.kind === 'dot');
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+    expect(chips.length).toBeLessThanOrEqual(3);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].clusterItems?.length).toBe(items.length - chips.length);
+    const ys = chips.map((chip) => chip.y).sort((a, b) => a - b);
+    if (ys.length >= 2) {
+      expect(ys[ys.length - 1] - ys[0]).toBeLessThanOrEqual(3 * 34);
+    }
   });
 });
 

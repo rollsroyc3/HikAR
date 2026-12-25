@@ -7,6 +7,7 @@ export const DOT_HIT = 28;
 export const CHIP_SIZE = 28;
 export const CHIP_GAP = 6;
 export const MAX_LABELS_PER_CLUSTER = 2;
+export const MAX_CHIP_STACK = 3;
 export const CLUSTER_RADIUS_PX = 54;
 
 export type MarkerKind = 'label' | 'dot' | 'cluster';
@@ -70,12 +71,14 @@ export function boxesIntersect(a: MarkerBox, b: MarkerBox): boolean {
 function clampChipCenter(
   x: number,
   y: number,
-  screenWidth: number,
+  _screenWidth: number,
   screenHeight: number,
 ): { x: number; y: number } {
   const half = CHIP_SIZE / 2;
   return {
-    x: Math.min(screenWidth - half - 8, Math.max(half + 8, x)),
+    // Keep the projected x so the chip glides with the camera instead of
+    // pinning to an edge column and later jumping inward.
+    x,
     y: Math.min(screenHeight - half - 8, Math.max(half + 56, y)),
   };
 }
@@ -83,13 +86,12 @@ function clampChipCenter(
 function clampLabelCenter(
   x: number,
   y: number,
-  screenWidth: number,
+  _screenWidth: number,
   screenHeight: number,
 ): { x: number; y: number } {
-  const halfW = LABEL_WIDTH / 2;
   const halfH = LABEL_HEIGHT / 2;
   return {
-    x: Math.min(screenWidth - halfW - 8, Math.max(halfW + 8, x)),
+    x,
     y: Math.min(screenHeight - halfH - 8, Math.max(halfH + 56, y)),
   };
 }
@@ -189,7 +191,7 @@ function layoutCluster(
       anchorY: item.y,
       x: clamped.x,
       y: clamped.y,
-      showLeader: stagger > 0 || Math.abs(clamped.x - item.x) > 1,
+      showLeader: stagger > 0 || Math.abs(clamped.y - item.y) > 1,
     });
   });
 
@@ -204,7 +206,7 @@ function layoutCluster(
       anchorY: item.y,
       x: clamped.x,
       y: clamped.y,
-      showLeader: Math.abs(clamped.x - item.x) > 1,
+      showLeader: Math.abs(clamped.y - item.y) > 1,
     });
   } else if (collapsed.length > 1) {
     const cx =
@@ -274,7 +276,31 @@ export function declutterMarkers(
     laidOut.push(...layoutChipCluster(cluster, screenWidth, screenHeight));
   }
 
-  return resolveRemainingOverlaps(laidOut, screenWidth, screenHeight);
+  return suppressBlockedLeaders(
+    resolveRemainingOverlaps(laidOut, screenWidth, screenHeight),
+  );
+}
+
+function leaderHitsMarker(marker: LaidOutMarker, other: LaidOutMarker): boolean {
+  if (marker.id === other.id) {
+    return false;
+  }
+  const top = Math.min(marker.anchorY, marker.y);
+  const bottom = Math.max(marker.anchorY, marker.y);
+  const box = markerBox(other);
+  const lineLeft = marker.anchorX - 1;
+  const lineRight = marker.anchorX + 1;
+  return lineLeft < box.right && lineRight > box.left && top < box.bottom && bottom > box.top;
+}
+
+function suppressBlockedLeaders(markers: LaidOutMarker[]): LaidOutMarker[] {
+  return markers.map((marker) => {
+    if (!marker.showLeader) {
+      return marker;
+    }
+    const blocked = markers.some((other) => leaderHitsMarker(marker, other));
+    return blocked ? { ...marker, showLeader: false } : marker;
+  });
 }
 
 function clusterChips(
@@ -321,10 +347,17 @@ function layoutChipCluster(
   screenWidth: number,
   screenHeight: number,
 ): LaidOutMarker[] {
-  return cluster.map((item, index) => {
+  const sorted = [...cluster].sort(
+    (a, b) => priority(b) - priority(a) || a.distanceMeters - b.distanceMeters,
+  );
+  const visible = sorted.slice(0, MAX_CHIP_STACK);
+  const collapsed = sorted.slice(MAX_CHIP_STACK);
+  const laidOut: LaidOutMarker[] = visible.map((item, index) => {
     const stagger = index * (CHIP_SIZE + CHIP_GAP);
+    // Nudge later chips sideways so a tight bearing group does not become a tower.
+    const spread = index === 0 ? 0 : (index % 2 === 0 ? 1 : -1) * (CHIP_SIZE + CHIP_GAP);
     const clamped = clampChipCenter(
-      item.x,
+      item.x + spread,
       item.y + stagger,
       screenWidth,
       screenHeight,
@@ -337,9 +370,34 @@ function layoutChipCluster(
       anchorY: item.y,
       x: clamped.x,
       y: clamped.y,
-      showLeader: stagger > 0 || Math.abs(clamped.x - item.x) > 1,
+      showLeader:
+        (stagger > 0 || Math.abs(spread) > 1) &&
+        Math.abs(clamped.y - item.y) > CHIP_SIZE,
     };
   });
+
+  if (collapsed.length > 0) {
+    const cx = collapsed.reduce((sum, item) => sum + item.x, 0) / collapsed.length;
+    const cy = collapsed.reduce((sum, item) => sum + item.y, 0) / collapsed.length;
+    const clamped = clampChipCenter(
+      cx + CHIP_SIZE + CHIP_GAP,
+      cy + MAX_CHIP_STACK * (CHIP_SIZE + CHIP_GAP),
+      screenWidth,
+      screenHeight,
+    );
+    laidOut.push({
+      id: clusterIdFor(collapsed),
+      kind: 'cluster',
+      clusterItems: collapsed,
+      anchorX: cx,
+      anchorY: cy,
+      x: clamped.x,
+      y: clamped.y,
+      showLeader: false,
+    });
+  }
+
+  return laidOut;
 }
 
 function resolveRemainingOverlaps(
@@ -354,9 +412,11 @@ function resolveRemainingOverlaps(
         continue;
       }
       const lower = resolved[j];
-      const gap = lower.kind === 'dot' ? CHIP_SIZE + CHIP_GAP : LABEL_HEIGHT + LABEL_GAP;
-      const clampFn = lower.kind === 'dot' ? clampChipCenter : clampLabelCenter;
-      const next = clampFn(
+      if (lower.kind === 'dot' || lower.kind === 'cluster') {
+        continue;
+      }
+      const gap = LABEL_HEIGHT + LABEL_GAP;
+      const next = clampLabelCenter(
         lower.x,
         resolved[i].y + gap,
         screenWidth,
@@ -365,7 +425,7 @@ function resolveRemainingOverlaps(
       resolved[j] = {
         ...lower,
         y: next.y,
-        showLeader: lower.kind === 'label' ? true : lower.showLeader,
+        showLeader: true,
       };
     }
   }

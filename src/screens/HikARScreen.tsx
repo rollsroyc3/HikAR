@@ -13,6 +13,7 @@ import { resolveElevation } from '../geo/dem';
 import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
 import { declutterMarkers } from '../ar/declutter';
+import { layoutEdgeIndicators } from '../ar/edgeIndicators';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
 import { useLocation } from '../sensors/useLocation';
 import { useOrientation } from '../sensors/useOrientation';
@@ -31,7 +32,7 @@ import { PoiCategory, PointOfInterest, ProjectedPoi } from '../types';
 import { CameraPreview } from '../components/camera/CameraPreview';
 import { CompassTape } from '../components/ar/CompassTape';
 import { StatusPill } from '../components/ar/StatusPill';
-import { PoiBadge } from '../components/ar/PoiBadge';
+import { MarkerLeader, PoiBadge } from '../components/ar/PoiBadge';
 import { EdgeIndicator } from '../components/ar/EdgeIndicator';
 import { ClusterPill } from '../components/ar/ClusterPill';
 import { TapToAlign } from '../components/ar/TapToAlign';
@@ -231,6 +232,10 @@ export function HikARScreen() {
             />
           )}
 
+          {laidOut.map((layout) => (
+            <MarkerLeader key={`leader-${layout.id}`} layout={layout} />
+          ))}
+
           {laidOut.map((layout) =>
             layout.kind === 'cluster' ? (
               <ClusterPill
@@ -255,17 +260,13 @@ export function HikARScreen() {
             ) : null,
           )}
 
-          {smoothed
-            .filter((item) => item.edgeSide != null)
-            .map((item) => (
-              <EdgeIndicator
-                key={item.poi.id}
-                item={item}
-                screenWidth={size.width}
-                screenHeight={size.height}
-                onPress={openPoi}
-              />
-            ))}
+          {layoutEdgeIndicators(smoothed, size.width, size.height).map((indicator) => (
+            <EdgeIndicator
+              key={indicator.item.poi.id}
+              indicator={indicator}
+              onPress={openPoi}
+            />
+          ))}
 
           <View
             style={[

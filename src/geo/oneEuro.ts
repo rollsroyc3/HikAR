@@ -90,7 +90,7 @@ export function createPitchFilter(): OneEuroFilter {
 
 export function createScreenFilter(): OneEuroFilter {
   return new OneEuroFilter(
-    { minCutoff: 1.4, beta: 0.02, dCutoff: 1.0, deadband: 0.6 },
+    { minCutoff: 2.2, beta: 0.08, dCutoff: 1.0, deadband: 0 },
     false,
   );
 }

@@ -30,19 +30,6 @@ export function PoiBadge({
     const behindRidge = !item.visible;
     return (
       <>
-        {layout.showLeader && (
-          <View
-            pointerEvents="none"
-            style={[
-              styles.leader,
-              {
-                left: layout.anchorX,
-                top: Math.min(layout.y, layout.anchorY),
-                height: Math.abs(layout.anchorY - layout.y),
-              },
-            ]}
-          />
-        )}
         <Pressable
           onPress={() => onPress(item)}
           hitSlop={8}
@@ -87,19 +74,6 @@ export function PoiBadge({
           },
         ]}
       />
-      {layout.showLeader && (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.leader,
-            {
-              left: layout.anchorX,
-              top: Math.min(layout.y + 20, layout.anchorY),
-              height: Math.abs(layout.anchorY - (layout.y + 20)),
-            },
-          ]}
-        />
-      )}
       <Pressable
         onPress={() => onPress(item)}
         style={[
@@ -187,9 +161,26 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
   },
-  leader: {
-    position: 'absolute',
-    width: 1,
-    backgroundColor: 'rgba(255,255,255,0.55)',
-  },
 });
+
+export function MarkerLeader({ layout }: { layout: LaidOutMarker }) {
+  if (!layout.showLeader) {
+    return null;
+  }
+  const labelOffset = layout.kind === 'label' ? 20 : 0;
+  const endY = layout.y + (layout.y >= layout.anchorY ? -labelOffset : labelOffset);
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        left: layout.anchorX,
+        top: Math.min(endY, layout.anchorY),
+        width: 1,
+        height: Math.abs(layout.anchorY - endY),
+        backgroundColor: 'rgba(255,255,255,0.55)',
+        zIndex: 0,
+      }}
+    />
+  );
+}
