@@ -15,7 +15,6 @@ export interface MapHudLayout {
   railTop: number;
   railRight: number;
   cameraBottom: number;
-  cameraRight: number;
   attributionBottom: number;
 }
 
@@ -27,8 +26,7 @@ export function mapHudLayout(insets: MapHudInsets): MapHudLayout {
     railTop: modeBarTop + MAP_MODE_BAR_HEIGHT + MAP_HUD_GAP,
     railRight: MAP_HUD_EDGE,
     cameraBottom,
-    cameraRight: MAP_HUD_EDGE,
-    attributionBottom: cameraBottom + 44,
+    attributionBottom: cameraBottom,
   };
 }
 

@@ -54,10 +54,8 @@ interface OfflineTopoMapProps {
   onMapModeChange: (mode: MapMode) => void;
   onSelectPoi: (poi: PointOfInterest) => void;
   onClearSelection?: () => void;
-  onOpenFilters: () => void;
   onDropCar: () => void;
   onClearCar: () => void;
-  onClose: () => void;
   offlineTopoReady?: boolean;
   offlineDownloadLabel?: string | null;
   onDownloadOfflineTopo?: () => void;
@@ -76,10 +74,8 @@ export function OfflineTopoMap({
   onMapModeChange,
   onSelectPoi,
   onClearSelection,
-  onOpenFilters,
   onDropCar,
   onClearCar,
-  onClose,
   offlineTopoReady = false,
   offlineDownloadLabel = null,
   onDownloadOfflineTopo,
@@ -378,24 +374,6 @@ export function OfflineTopoMap({
         </Pressable>
       )}
 
-      <Pressable
-        style={[
-          styles.cameraButton,
-          { bottom: hud.cameraBottom, left: 16 },
-        ]}
-        onPress={onOpenFilters}
-      >
-        <Text style={styles.cameraButtonText}>Filters</Text>
-      </Pressable>
-      <Pressable
-        style={[
-          styles.cameraButton,
-          { bottom: hud.cameraBottom, right: hud.cameraRight },
-        ]}
-        onPress={onClose}
-      >
-        <Text style={styles.cameraButtonText}>Camera</Text>
-      </Pressable>
       <Text style={[styles.attrib, { bottom: hud.attributionBottom }]}>
         {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
       </Text>
@@ -449,19 +427,6 @@ const styles = StyleSheet.create({
     color: '#F0B429',
     fontWeight: '700',
     fontSize: 11,
-  },
-  cameraButton: {
-    position: 'absolute',
-    backgroundColor: 'rgba(10,12,10,0.55)',
-    borderRadius: 999,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    minWidth: 88,
-    alignItems: 'center',
-  },
-  cameraButtonText: {
-    color: '#fff',
-    fontWeight: '700',
   },
   markerWrap: {
     width: 56,

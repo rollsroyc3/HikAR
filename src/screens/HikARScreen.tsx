@@ -359,42 +359,6 @@ export function HikARScreen() {
             />
           ))}
 
-          <View
-            style={[
-              styles.bottomChrome,
-              { paddingBottom: bottomOverlayPadding(insets.bottom, 16) },
-            ]}
-          >
-            <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>
-              <Text style={styles.chromeText}>Filters</Text>
-            </Pressable>
-            <Pressable
-              style={[
-                styles.chromeButton,
-                settings.hideBehindRidge && styles.chromeButtonOn,
-              ]}
-              onPress={() =>
-                persistSettings({
-                  ...settings,
-                  hideBehindRidge: !settings.hideBehindRidge,
-                })
-              }
-            >
-              <Text style={styles.chromeText}>
-                {settings.hideBehindRidge ? 'LOS only' : 'All ridges'}
-              </Text>
-            </Pressable>
-            <Pressable
-              style={styles.chromeButton}
-              onPress={() => {
-                setMapFocus(null);
-                setMapOpen(true);
-              }}
-            >
-              <Text style={styles.chromeText}>Map</Text>
-            </Pressable>
-          </View>
-
           {settings.showDebug && (
             <View
               style={[
@@ -439,7 +403,6 @@ export function HikARScreen() {
             setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
           }}
           onClearSelection={() => setMapSelectedPoi(null)}
-          onOpenFilters={() => setSettingsOpen(true)}
           onDropCar={() => {
             if (!fix) {
               return;
@@ -451,10 +414,6 @@ export function HikARScreen() {
           onClearCar={() => {
             setCarPin(null);
             saveCarPin(null).catch(() => undefined);
-          }}
-          onClose={() => {
-            setMapOpen(false);
-            setMapSelectedPoi(null);
           }}
           offlineTopoReady={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
           offlineDownloadLabel={
@@ -470,6 +429,57 @@ export function HikARScreen() {
             offlineMaps.download(pack).catch(() => undefined);
           }}
         />
+      )}
+
+      {!alignOpen && (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.bottomChrome,
+            { paddingBottom: bottomOverlayPadding(insets.bottom, 16) },
+          ]}
+        >
+          <Pressable
+            style={[styles.chromeButton, styles.dockButton]}
+            onPress={() => setSettingsOpen(true)}
+          >
+            <Text style={styles.chromeText}>Filters</Text>
+          </Pressable>
+          {mapOpen ? (
+            <View style={styles.dockSpacer} />
+          ) : (
+            <Pressable
+              style={[
+                styles.chromeButton,
+                settings.hideBehindRidge && styles.chromeButtonOn,
+              ]}
+              onPress={() =>
+                persistSettings({
+                  ...settings,
+                  hideBehindRidge: !settings.hideBehindRidge,
+                })
+              }
+            >
+              <Text style={styles.chromeText}>
+                {settings.hideBehindRidge ? 'LOS only' : 'All ridges'}
+              </Text>
+            </Pressable>
+          )}
+          <Pressable
+            style={[styles.chromeButton, styles.dockButton]}
+            onPress={() => {
+              if (mapOpen) {
+                setMapOpen(false);
+                setMapSelectedPoi(null);
+                return;
+              }
+              setMapFocus(null);
+              setMapOpen(true);
+            }}
+          >
+            <Text style={styles.chromeText}>{mapOpen ? 'Camera' : 'Map'}</Text>
+          </Pressable>
+        </View>
       )}
 
       <ClusterSheet
@@ -605,6 +615,13 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  dockButton: {
+    minWidth: 88,
+    alignItems: 'center',
+  },
+  dockSpacer: {
+    flex: 1,
   },
   chromeButtonOn: {
     backgroundColor: 'rgba(240,180,41,0.38)',
