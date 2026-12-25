@@ -1,21 +1,73 @@
 # HikAR
 
-Camera-first hiking companion for Red River Gorge. HikAR opens straight into the live viewfinder and overlays nearby arches, overlooks, trailheads, and other landmarks using GPS, a fused compass, and a bundled elevation grid. The Red River Gorge park pack works offline when cell service drops.
+Camera-first, offline AR landmark viewfinder for Red River Gorge. HikAR opens straight into a live VisionCamera feed and draws a 2D HUD of nearby arches, waterfalls, overlooks, trailheads, and other landmarks from GPS, a fused compass, and a bundled elevation grid.
 
-## Features
+## Overview and core features
 
-- Live camera viewfinder with 2D AR labels placed by true bearing and terrain pitch
-- Magnetic declination correction and Tap-to-Align calibration
-- DEM elevation lookup and ridge line-of-sight occlusion
-- Offline topo map with category pins, view cone, and Drop Car
-- Hiking-first POI pack; restaurants and shops stay on an optional layer
-- Multi-park `ParkPack` layout so later parks are data, not a rewrite
+- Live rear-camera viewfinder with 2D labels placed by true bearing and terrain pitch
+- One-Euro smoothing on heading, pitch, and screen position to keep labels steady
+- 2D decluttering, edge indicators, and a `+N` cluster picker for crowded bearings
+- **In sight** / **All nearby** terrain visibility: fresh installs show direct line-of-sight landmarks; All nearby also shows behind-ridge markers
+- Magnetic declination correction and Tap-to-Align compass calibration
+- First-run intro, then Camera and Location permission prompts
+- Three-tab Filters drawer: **Filters**, **Nearby**, and **Settings**
+- MapLibre map with Offline, Topo, and Satellite modes
+- Per-pack offline USGS USTopo caching for zoom 10–15, with a ~0.03° buffer around the pack
+- Drop Car pin, saved on device
+- Android Back closes the top sheet, map selection, or map view before leaving the app
 
-## Getting started
+## Park packs and data
+
+Each park is a `ParkPack`: `manifest.json`, `pois.json`, `dem.json`, and `map.json`.
+
+### Red River Gorge
+
+The bundled pack lives in `src/packs/rrg/`:
+
+- `manifest.json` — bounds, center, and magnetic declination (−6.5°)
+- `pois.json` — 65 curated landmarks, including arches, waterfalls, overlooks, trailheads, parking, junctions, campsites, and water
+- `dem.json` — compact SRTM elevation grid for the gorge
+- `map.json` — offline map config
+
+Business landmarks stay hidden until the Business category is enabled.
+
+Regenerate the elevation grid when you have network:
+
+```sh
+npm run generate:dem
+```
+
+### Aurora, Indiana test pack
+
+`src/packs/aurora/` is the hidden `aurora-in-test` pack for local compass, pitch, Tap-to-Align, and bluff checks. Enable Settings → Developer tools → Dev / test packs. With Auto by GPS, HikAR switches to Aurora inside 38.95–39.18°N, 85.05–84.78°W.
+
+Developer tools also include mock location, the debug overlay, and **Show pack bounds**, which draws the active pack box and the padded offline-topo buffer on the map.
+
+Regenerate the Aurora elevation grid with:
+
+```sh
+npm run generate:aurora-dem
+```
+
+## Project layout
+
+- `src/ar` — landmark projection, decluttering, clusters, edge indicators, and filter counts
+- `src/geo` — bearing, pitch, DEM lookup, line of sight, and compass math
+- `src/map` — MapLibre styles, offline topo bounds, and map HUD layout
+- `src/packs` — ParkPack loading and the bundled RRG / Aurora packs
+- `src/sensors` — location, orientation, and permission hooks
+- `src/services` — offline topo download and cache state
+- `src/components` — camera HUD, map, sheets, and icons
+- `assets/brand` — app icon, emblem, and splash masters
+
+## Local development
 
 ```sh
 npm install
+npm start
 ```
+
+`npm start` launches Metro (`react-native start`).
 
 ### iOS
 
@@ -31,52 +83,32 @@ npm run ios
 npm run android
 ```
 
-## Native rebuild notes
+After native dependency changes, rebuild the app. A Metro reload is not enough for VisionCamera or MapLibre.
 
-After pulling this branch:
-
-1. `npm install`
-2. iOS: `cd ios && bundle exec pod install`
-3. Rebuild the native app. Metro reload is not enough after VisionCamera / MapLibre changes.
-4. Grant camera and location permissions on first launch.
-
-VisionCamera needs `NSCameraUsageDescription` (iOS) and `CAMERA` (Android). MapLibre needs `$MLRN.post_install(installer)` in the iOS Podfile, which is already wired.
-
-## Offline data
-
-The Red River Gorge pack lives in `src/packs/rrg/`:
-
-- `manifest.json` — bounds, center, magnetic declination
-- `pois.json` — curated hiking POIs
-- `dem.json` — compact SRTM elevation grid sampled for the gorge
-- `map.json` — offline topo config
-
-Regenerate the elevation grid when you have network:
-
-```sh
-npm run generate:dem
-```
-
-The generator downloads the SRTM tile for N37W084, with USGS 3DEP point queries and a synthetic fallback if that download is unavailable.
-
-## Tests
+## Testing
 
 ```sh
 npx tsc --noEmit
 npm test
 ```
 
+`npm run typecheck` runs the same TypeScript check. `npm run lint` runs ESLint.
+
+## Android release build
+
+Build a standalone `arm64-v8a` release APK:
+
+```sh
+cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+```
+
+The APK is written under `android/app/build/outputs/apk/release/`.
+
 ## Adding another park
 
 1. Create `src/packs/<park-id>/` with the same four files.
 2. Register the pack in `PackManager`.
-3. Keep POI categories within the shared hiking set.
-
-## Local Aurora test pack
-
-`src/packs/aurora/` is a hidden `aurora-in-test` pack for compass, pitch, Tap-to-Align, and bluff occlusion checks around Aurora, Indiana. Enable Settings → Developer tools → Dev / test packs. With Auto by GPS, HikAR switches to Aurora when the fix is inside 38.95–39.18°N, 85.05–84.78°W.
-
-Regenerate that elevation grid with `npm run generate:aurora-dem`.
+3. Keep POI categories within the shared set: arch, overlook, trailhead, campsite, water, waterfall, parking, junction, and business.
 
 ## Brand assets
 
@@ -88,4 +120,4 @@ npm run generate:brand
 
 ## Device testing
 
-Use a Pixel 9 Pro or an iPhone outdoors in the gorge if possible. Confirm labels sit on the correct ridges, Tap-to-Align corrects compass bias, the map toggle returns to camera, and the app still labels POIs in airplane mode.
+Use a Pixel 9 Pro or an iPhone outdoors if possible. Confirm labels sit on the correct ridges, Tap-to-Align corrects compass bias, **In sight** hides behind-ridge landmarks, the map toggle returns to camera, and the app still labels POIs in airplane mode.
