@@ -1,5 +1,7 @@
 import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomOverlayPadding, resolvedBottomInset } from '../../layout/safeArea';
 import {
   Camera,
   GeoJSONSource,
@@ -54,6 +56,8 @@ export function OfflineTopoMap({
   onDropCar,
   onClose,
 }: OfflineTopoMapProps) {
+  const insets = useSafeAreaInsets();
+  const bottomInset = resolvedBottomInset(insets.bottom);
   const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
   const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
   const contours = useMemo(
@@ -155,7 +159,7 @@ export function OfflineTopoMap({
         )}
       </Map>
 
-      <View style={styles.topBar}>
+      <View style={[styles.topBar, { top: Math.max(insets.top, 24) + 8 }]}>
         <Pressable style={styles.back} onPress={onClose}>
           <Text style={styles.backText}>AR Camera</Text>
         </Pressable>
@@ -164,7 +168,7 @@ export function OfflineTopoMap({
         </Pressable>
       </View>
 
-      <View style={styles.modeBar}>
+      <View style={[styles.modeBar, { bottom: bottomInset + 36 }]}>
         {MAP_MODES.map((mode) => {
           const active = mapMode === mode.id;
           return (
@@ -180,7 +184,9 @@ export function OfflineTopoMap({
           );
         })}
       </View>
-      <Text style={styles.attrib}>{mapAttribution(mapMode, pack.map.attribution)}</Text>
+      <Text style={[styles.attrib, { bottom: bottomOverlayPadding(insets.bottom, 8) }]}>
+        {mapAttribution(mapMode, pack.map.attribution)}
+      </Text>
     </View>
   );
 }
@@ -195,7 +201,6 @@ const styles = StyleSheet.create({
   },
   topBar: {
     position: 'absolute',
-    top: 54,
     left: 16,
     right: 16,
     flexDirection: 'row',
@@ -252,7 +257,6 @@ const styles = StyleSheet.create({
   },
   modeBar: {
     position: 'absolute',
-    bottom: 40,
     alignSelf: 'center',
     flexDirection: 'row',
     backgroundColor: 'rgba(10,12,10,0.78)',
@@ -278,7 +282,6 @@ const styles = StyleSheet.create({
   },
   attrib: {
     position: 'absolute',
-    bottom: 16,
     alignSelf: 'center',
     color: 'rgba(255,255,255,0.7)',
     fontSize: 11,

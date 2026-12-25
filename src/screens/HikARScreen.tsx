@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomOverlayPadding, resolvedBottomInset } from '../layout/safeArea';
 import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
 import { verticalFovFromHorizontal } from '../geo/projection';
@@ -266,7 +267,12 @@ export function HikARScreen() {
               />
             ))}
 
-          <View style={[styles.bottomChrome, { paddingBottom: insets.bottom + 16 }]}>
+          <View
+            style={[
+              styles.bottomChrome,
+              { paddingBottom: bottomOverlayPadding(insets.bottom, 16) },
+            ]}
+          >
             <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>
               <Text style={styles.chromeText}>Filters</Text>
             </Pressable>
@@ -298,7 +304,12 @@ export function HikARScreen() {
           </View>
 
           {settings.showDebug && (
-            <View style={styles.debug}>
+            <View
+              style={[
+                styles.debug,
+                { bottom: resolvedBottomInset(insets.bottom) + 72 },
+              ]}
+            >
               <Text style={styles.debugText}>
                 hdg {orientation.headingDeg.toFixed(1)}° mag {orientation.magneticHeadingDeg.toFixed(1)}°
               </Text>

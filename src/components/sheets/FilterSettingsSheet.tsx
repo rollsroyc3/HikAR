@@ -8,6 +8,8 @@ import {
   View,
 } from 'react-native';
 import Slider from '@react-native-community/slider';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomOverlayPadding } from '../../layout/safeArea';
 import {
   ALL_CATEGORIES,
   CATEGORY_LABELS,
@@ -56,6 +58,8 @@ export function FilterSettingsSheet({
   onSelectPoi,
   onOpenAlign,
 }: FilterSettingsSheetProps) {
+  const insets = useSafeAreaInsets();
+
   if (!visible) {
     return null;
   }
@@ -73,14 +77,19 @@ export function FilterSettingsSheet({
   };
 
   return (
-    <View style={styles.sheet}>
+    <View style={[styles.sheet, { paddingTop: Math.max(insets.top, 24) + 12 }]}>
       <View style={styles.header}>
         <Text style={styles.title}>Filters & Settings</Text>
         <Pressable onPress={onClose}>
           <Text style={styles.close}>Done</Text>
         </Pressable>
       </View>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: bottomOverlayPadding(insets.bottom, 24) },
+        ]}
+      >
         <Text style={styles.section}>Categories</Text>
         <View style={styles.chips}>
           {ALL_CATEGORIES.map((category) => {
@@ -252,7 +261,6 @@ const styles = StyleSheet.create({
   sheet: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'rgba(10,12,10,0.96)',
-    paddingTop: 54,
   },
   header: {
     paddingHorizontal: 18,
@@ -273,7 +281,6 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 18,
-    paddingBottom: 40,
   },
   section: {
     color: 'rgba(255,255,255,0.55)',

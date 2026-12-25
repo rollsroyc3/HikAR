@@ -1,5 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomOverlayPadding } from '../../layout/safeArea';
 import { LatLon, PointOfInterest } from '../../types';
 import { bearingDegrees, distanceMeters } from '../../geo/haversine';
 import { headingDelta } from '../../geo/angles';
@@ -32,6 +34,7 @@ export function TapToAlign({
       .slice(0, 6);
   }, [pois, user, headingDeg]);
 
+  const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(
     candidates[0]?.poi.id ?? null,
   );
@@ -43,7 +46,7 @@ export function TapToAlign({
         <View style={styles.reticleRing} />
         <View style={styles.reticleDot} />
       </View>
-      <View style={styles.panel}>
+      <View style={[styles.panel, { paddingBottom: bottomOverlayPadding(insets.bottom, 16) }]}>
         <Text style={styles.title}>Tap to Align</Text>
         <Text style={styles.body}>
           Point the reticle at a visible landmark, pick it below, then lock heading.
@@ -122,7 +125,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     padding: 18,
-    paddingBottom: 28,
   },
   title: {
     color: '#fff',

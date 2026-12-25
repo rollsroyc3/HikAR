@@ -1,6 +1,8 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { bottomOverlayPadding } from '../../layout/safeArea';
 import { ProjectedPoi, UnitsSystem } from '../../types';
 import {
   formatBearing,
@@ -24,6 +26,8 @@ export function PoiDetailSheet({
   onClose,
   onShowOnMap,
 }: PoiDetailSheetProps) {
+  const insets = useSafeAreaInsets();
+
   if (!item) {
     return null;
   }
@@ -31,7 +35,7 @@ export function PoiDetailSheet({
   const coords = `${item.poi.latitude.toFixed(5)}, ${item.poi.longitude.toFixed(5)}`;
 
   return (
-    <View style={styles.sheet}>
+    <View style={[styles.sheet, { paddingBottom: bottomOverlayPadding(insets.bottom, 16) }]}>
       <View style={styles.handle} />
       <View style={styles.header}>
         <CategoryIcon category={item.poi.category} size={22} />
@@ -89,7 +93,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 18,
-    paddingBottom: 28,
     paddingTop: 10,
   },
   handle: {
