@@ -25,6 +25,58 @@ export interface DeclutterOptions {
   selectedId?: string | null;
   expandedClusterId?: string | null;
   hideBehindRidge?: boolean;
+  screenWidth?: number;
+  screenHeight?: number;
+}
+
+export interface MarkerBox {
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+}
+
+export function markerBox(marker: LaidOutMarker): MarkerBox {
+  if (marker.kind === 'dot') {
+    return {
+      left: marker.x - DOT_HIT / 2,
+      top: marker.y - DOT_HIT / 2,
+      right: marker.x + DOT_HIT / 2,
+      bottom: marker.y + DOT_HIT / 2,
+    };
+  }
+  if (marker.kind === 'cluster') {
+    return {
+      left: marker.x - 22,
+      top: marker.y - 14,
+      right: marker.x + 22,
+      bottom: marker.y + 14,
+    };
+  }
+  return {
+    left: marker.x - LABEL_WIDTH / 2,
+    top: marker.y - LABEL_HEIGHT / 2,
+    right: marker.x + LABEL_WIDTH / 2,
+    bottom: marker.y + LABEL_HEIGHT / 2,
+  };
+}
+
+export function boxesIntersect(a: MarkerBox, b: MarkerBox): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function clampLabelCenter(
+  x: number,
+  y: number,
+  screenWidth: number,
+  screenHeight: number,
+): { x: number; y: number } {
+  const halfW = LABEL_WIDTH / 2;
+  const halfH = LABEL_HEIGHT / 2;
+  return {
+    x: Math.min(screenWidth - halfW - 8, Math.max(halfW + 8, x)),
+    y: Math.min(screenHeight - halfH - 8, Math.max(halfH + 56, y)),
+  };
 }
 
 function priority(item: ProjectedPoi, selectedId?: string | null): number {
@@ -48,7 +100,11 @@ function boxesOverlap(
   return Math.abs(ax - bx) < width * 0.78 && Math.abs(ay - by) < height * 0.9;
 }
 
-function clusterByProximity(items: ProjectedPoi[]): ProjectedPoi[][] {
+function clusterByProximity(
+  items: ProjectedPoi[],
+  screenWidth: number,
+  screenHeight: number,
+): ProjectedPoi[][] {
   const remaining = [...items];
   const clusters: ProjectedPoi[][] = [];
 
@@ -60,19 +116,19 @@ function clusterByProximity(items: ProjectedPoi[]): ProjectedPoi[][] {
       grew = false;
       for (let i = remaining.length - 1; i >= 0; i--) {
         const candidate = remaining[i];
-        const hits = cluster.some(
-          (member) =>
-            Math.hypot(member.x - candidate.x, member.y - candidate.y) <=
-              CLUSTER_RADIUS_PX ||
-            boxesOverlap(
-              member.x,
-              member.y,
-              candidate.x,
-              candidate.y,
-              LABEL_WIDTH,
-              LABEL_HEIGHT,
-            ),
-        );
+        const hits = cluster.some((member) => {
+          const a = clampLabelCenter(member.x, member.y, screenWidth, screenHeight);
+          const b = clampLabelCenter(
+            candidate.x,
+            candidate.y,
+            screenWidth,
+            screenHeight,
+          );
+          return (
+            Math.hypot(a.x - b.x, a.y - b.y) <= CLUSTER_RADIUS_PX ||
+            boxesOverlap(a.x, a.y, b.x, b.y, LABEL_WIDTH, LABEL_HEIGHT)
+          );
+        });
         if (hits) {
           cluster.push(candidate);
           remaining.splice(i, 1);
@@ -104,17 +160,21 @@ function layoutCluster(
   const collapsed = sorted.slice(labelBudget);
   const laidOut: LaidOutMarker[] = [];
 
+  const screenWidth = options.screenWidth ?? 390;
+  const screenHeight = options.screenHeight ?? 844;
+
   labels.forEach((item, index) => {
     const stagger = index * (LABEL_HEIGHT + LABEL_GAP);
+    const clamped = clampLabelCenter(item.x, item.y - stagger, screenWidth, screenHeight);
     laidOut.push({
       id: item.poi.id,
       kind: item.visible || item.poi.id === selectedId ? 'label' : 'dot',
       item,
       anchorX: item.x,
       anchorY: item.y,
-      x: item.x,
-      y: item.y - stagger,
-      showLeader: stagger > 0,
+      x: clamped.x,
+      y: clamped.y,
+      showLeader: stagger > 0 || Math.abs(clamped.x - item.x) > 1,
     });
   });
 
@@ -135,14 +195,15 @@ function layoutCluster(
       collapsed.reduce((sum, item) => sum + item.x, 0) / collapsed.length;
     const cy =
       collapsed.reduce((sum, item) => sum + item.y, 0) / collapsed.length;
+    const clamped = clampLabelCenter(cx, cy + LABEL_HEIGHT, screenWidth, screenHeight);
     laidOut.push({
       id: clusterId,
       kind: 'cluster',
       clusterItems: collapsed,
       anchorX: cx,
       anchorY: cy,
-      x: cx,
-      y: cy + LABEL_HEIGHT,
+      x: clamped.x,
+      y: clamped.y,
       showLeader: false,
     });
   }
@@ -186,24 +247,55 @@ export function declutterMarkers(
     (item) => !item.visible && item.poi.id !== options.selectedId,
   );
 
-  const laidOut = clusterByProximity(labels).flatMap((cluster) =>
-    layoutCluster(cluster, options),
+  const screenWidth = options.screenWidth ?? 390;
+  const screenHeight = options.screenHeight ?? 844;
+  const laidOut = clusterByProximity(labels, screenWidth, screenHeight).flatMap(
+    (cluster) => layoutCluster(cluster, { ...options, screenWidth, screenHeight }),
   );
 
   for (const item of dots) {
+    const clamped = clampLabelCenter(item.x, item.y, screenWidth, screenHeight);
     laidOut.push({
       id: item.poi.id,
       kind: 'dot',
       item,
       anchorX: item.x,
       anchorY: item.y,
-      x: item.x,
-      y: item.y,
+      x: clamped.x,
+      y: clamped.y,
       showLeader: false,
     });
   }
 
-  return laidOut;
+  return resolveRemainingOverlaps(laidOut, screenWidth, screenHeight);
+}
+
+function resolveRemainingOverlaps(
+  markers: LaidOutMarker[],
+  screenWidth: number,
+  screenHeight: number,
+): LaidOutMarker[] {
+  const resolved = markers.map((marker) => ({ ...marker }));
+  for (let i = 0; i < resolved.length; i++) {
+    for (let j = i + 1; j < resolved.length; j++) {
+      if (!boxesIntersect(markerBox(resolved[i]), markerBox(resolved[j]))) {
+        continue;
+      }
+      const lower = resolved[j];
+      const next = clampLabelCenter(
+        lower.x,
+        resolved[i].y + LABEL_HEIGHT + LABEL_GAP,
+        screenWidth,
+        screenHeight,
+      );
+      resolved[j] = {
+        ...lower,
+        y: next.y,
+        showLeader: lower.kind === 'label' ? true : lower.showLeader,
+      };
+    }
+  }
+  return resolved;
 }
 
 export function clusterIdFor(items: ProjectedPoi[]): string {

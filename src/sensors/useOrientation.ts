@@ -70,7 +70,11 @@ export function useOrientation({
           { x: gravity.x, y: gravity.y, z: gravity.z },
           mag,
         );
-        if (!fused) {
+        if (
+          !fused ||
+          !Number.isFinite(fused.magneticHeadingDeg) ||
+          !Number.isFinite(fused.pitchDeg)
+        ) {
           return;
         }
 

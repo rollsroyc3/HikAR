@@ -1,40 +1,29 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import { normalizeHeading } from '../../geo/angles';
+import { buildCompassTapeTicks } from '../../geo/compassTape';
 
 interface CompassTapeProps {
   headingDeg: number;
 }
 
-const TICKS = [-60, -45, -30, -15, 0, 15, 30, 45, 60];
-
-function labelFor(heading: number): string {
-  const h = Math.round(normalizeHeading(heading));
-  if (h % 90 === 0) {
-    return ['N', 'E', 'S', 'W'][h / 90] ?? `${h}`;
-  }
-  if (h % 45 === 0) {
-    return ['NE', 'SE', 'SW', 'NW'][((h - 45) / 90) | 0] ?? `${h}`;
-  }
-  return `${h}`;
-}
-
 export function CompassTape({ headingDeg }: CompassTapeProps) {
+  const lastGoodHeading = useRef(0);
+  if (Number.isFinite(headingDeg)) {
+    lastGoodHeading.current = headingDeg;
+  }
+  const ticks = buildCompassTapeTicks(lastGoodHeading.current);
+
   return (
     <View style={styles.wrap} pointerEvents="none">
       <View style={styles.tape}>
-        {TICKS.map((offset) => {
-          const heading = headingDeg + offset;
-          const major = Math.round(normalizeHeading(heading)) % 45 === 0;
-          return (
-            <View key={offset} style={styles.tickCol}>
-              <View style={[styles.tick, major && styles.tickMajor]} />
-              <Text style={[styles.label, offset === 0 && styles.labelCenter]}>
-                {labelFor(heading)}
-              </Text>
-            </View>
-          );
-        })}
+        {ticks.map((tick) => (
+          <View key={tick.offset} style={styles.tickCol}>
+            <View style={[styles.tick, tick.major && styles.tickMajor]} />
+            <Text style={[styles.label, tick.center && styles.labelCenter]}>
+              {tick.label}
+            </Text>
+          </View>
+        ))}
       </View>
       <View style={styles.caret} />
     </View>

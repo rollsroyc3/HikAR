@@ -27,6 +27,13 @@ export function verticalFovFromHorizontal(
 
 /**
  * Project a world bearing/pitch into screen space for a camera-first overlay.
+ *
+ * Horizontal: a POI clockwise/right of heading sits to the right of center.
+ * Panning right (heading increases) moves a stationary POI left on screen.
+ * Vertical: tilting the phone up moves a fixed POI down on screen.
+ *
+ * `x`/`y` stay unclamped so edge collision can run on true projected anchors.
+ * Display clamping happens later in the declutter pass.
  */
 export function projectToScreen(
   targetBearingDeg: number,
@@ -52,9 +59,20 @@ export function projectToScreen(
     y <= camera.height - marginY;
 
   return {
-    x: clamp(x, marginX, camera.width - marginX),
-    y: clamp(y, marginY, camera.height - marginY),
+    x,
+    y,
     onScreen,
     edgeAngleDeg: (Math.atan2(x - camera.width / 2, camera.height / 2 - y) * 180) / Math.PI,
+  };
+}
+
+export function clampToScreen(
+  x: number,
+  y: number,
+  camera: Pick<CameraIntrinsics, 'width' | 'height'>,
+): { x: number; y: number } {
+  return {
+    x: clamp(x, 36, camera.width - 36),
+    y: clamp(y, 72, camera.height - 72),
   };
 }

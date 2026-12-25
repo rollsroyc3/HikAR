@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
-import { verticalFovFromHorizontal } from '../geo/projection';
+import { clampToScreen, verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
 import { declutterMarkers } from '../ar/declutter';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
@@ -145,8 +145,17 @@ export function HikARScreen() {
         selectedId: selected?.poi.id ?? null,
         expandedClusterId,
         hideBehindRidge: settings.hideBehindRidge,
+        screenWidth: size.width,
+        screenHeight: size.height,
       }),
-    [smoothed, selected?.poi.id, expandedClusterId, settings.hideBehindRidge],
+    [
+      smoothed,
+      selected?.poi.id,
+      expandedClusterId,
+      settings.hideBehindRidge,
+      size.width,
+      size.height,
+    ],
   );
 
   const nearby = useMemo(() => {
@@ -244,9 +253,16 @@ export function HikARScreen() {
 
           {smoothed
             .filter((item) => !item.onScreen)
-            .map((item) => (
-              <EdgeIndicator key={item.poi.id} item={item} onPress={openPoi} />
-            ))}
+            .map((item) => {
+              const clamped = clampToScreen(item.x, item.y, size);
+              return (
+                <EdgeIndicator
+                  key={item.poi.id}
+                  item={{ ...item, x: clamped.x, y: clamped.y }}
+                  onPress={openPoi}
+                />
+              );
+            })}
 
           <View style={[styles.bottomChrome, { paddingBottom: insets.bottom + 16 }]}>
             <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>

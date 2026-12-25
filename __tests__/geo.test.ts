@@ -4,7 +4,9 @@ import { pitchDegrees } from '../src/geo/pitch';
 import { magneticToTrue } from '../src/geo/declination';
 import { smoothHeading } from '../src/geo/smoothing';
 import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
-import { declutterMarkers } from '../src/ar/declutter';
+import { boxesIntersect, declutterMarkers, markerBox } from '../src/ar/declutter';
+import { projectToScreen } from '../src/geo/projection';
+import { buildCompassTapeTicks } from '../src/geo/compassTape';
 import { formatElevationDelta } from '../src/geo/units';
 import { ProjectedPoi } from '../src/types';
 import { applyHeadingOffset, headingOffsetToAlign } from '../src/geo/align';
@@ -290,5 +292,72 @@ describe('elevation delta labeling', () => {
   it('states that the delta is relative to the hiker', () => {
     expect(formatElevationDelta(-82.6, 'imperial')).toContain('vs. you');
     expect(formatElevationDelta(-82.6, 'imperial')).toContain('−271 ft');
+  });
+});
+
+const camera = {
+  width: 390,
+  height: 844,
+  horizontalFovDeg: 66,
+  verticalFovDeg: 110,
+};
+
+describe('AR projection signs', () => {
+  it('moves a stationary POI left on screen when heading increases', () => {
+    const before = projectToScreen(160, 0, 150, 0, camera);
+    const after = projectToScreen(160, 0, 170, 0, camera);
+    expect(before.x).toBeGreaterThan(camera.width / 2);
+    expect(after.x).toBeLessThan(camera.width / 2);
+    expect(after.x).toBeLessThan(before.x);
+  });
+
+  it('moves a fixed POI downward on screen when the phone tilts up', () => {
+    const level = projectToScreen(160, 0, 160, 0, camera);
+    const tiltedUp = projectToScreen(160, 0, 160, 12, camera);
+    expect(tiltedUp.y).toBeGreaterThan(level.y);
+  });
+
+  it('places an aligned landmark at screen center', () => {
+    const offset = headingOffsetToAlign(150, 160);
+    const aligned = applyHeadingOffset(150, offset);
+    const projected = projectToScreen(160, 0, aligned, 0, camera);
+    expect(projected.x).toBeCloseTo(camera.width / 2, 5);
+  });
+});
+
+describe('compass tape ticks', () => {
+  it.each([0, 180, 359.6, 360])(
+    'stays continuous and non-empty at heading %s',
+    (heading) => {
+      const ticks = buildCompassTapeTicks(heading);
+      expect(ticks).toHaveLength(9);
+      expect(ticks.every((tick) => tick.label.length > 0)).toBe(true);
+      expect(ticks[4].center).toBe(true);
+      expect(ticks[4].label.length).toBeGreaterThan(0);
+    },
+  );
+});
+
+describe('edge-clamped decluttering', () => {
+  it('does not leave overlapping label boxes near the left screen edge', () => {
+    const items = [
+      fakeProjected('aurora', -40, 300, {
+        poi: { id: 'aurora', name: 'Aurora, Indiana', category: 'business', latitude: 39.05, longitude: -84.9, notability: 4, note: '' },
+      }),
+      fakeProjected('greendale', -28, 308, {
+        poi: { id: 'greendale', name: 'Greendale', category: 'trailhead', latitude: 39.12, longitude: -84.85, notability: 3, note: '' },
+      }),
+      fakeProjected('lawrenceburg', -12, 296, {
+        poi: { id: 'lawrenceburg', name: 'Lawrenceburg', category: 'trailhead', latitude: 39.09, longitude: -84.85, notability: 3, note: '' },
+      }),
+    ].map((item) => ({ ...item, onScreen: true }));
+
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const labels = laidOut.filter((marker) => marker.kind === 'label' || marker.kind === 'cluster');
+    for (let i = 0; i < labels.length; i++) {
+      for (let j = i + 1; j < labels.length; j++) {
+        expect(boxesIntersect(markerBox(labels[i]), markerBox(labels[j]))).toBe(false);
+      }
+    }
   });
 });
