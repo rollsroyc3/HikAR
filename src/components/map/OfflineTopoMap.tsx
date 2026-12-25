@@ -40,6 +40,8 @@ import {
   MapMode,
   showsOfflineTerrain,
 } from '../../map/styles';
+import { paddedOfflineBounds } from '../../map/offlineBounds';
+import { buildPackBoundsGeoJson } from '../../map/packBoundsGeoJson';
 
 interface OfflineTopoMapProps {
   pack: ParkPack;
@@ -59,6 +61,7 @@ interface OfflineTopoMapProps {
   offlineTopoReady?: boolean;
   offlineDownloadLabel?: string | null;
   onDownloadOfflineTopo?: () => void;
+  showPackBounds?: boolean;
 }
 
 export function OfflineTopoMap({
@@ -79,6 +82,7 @@ export function OfflineTopoMap({
   offlineTopoReady = false,
   offlineDownloadLabel = null,
   onDownloadOfflineTopo,
+  showPackBounds = false,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
   const { height: viewportHeight } = useWindowDimensions();
@@ -106,6 +110,14 @@ export function OfflineTopoMap({
   const contours = useMemo(
     () => buildContours(pack.dem, pack.map.contourIntervalMeters),
     [pack.dem, pack.map.contourIntervalMeters],
+  );
+  const packBoundsGeoJson = useMemo(
+    () => buildPackBoundsGeoJson(pack.manifest.boundingBox),
+    [pack.manifest.boundingBox],
+  );
+  const offlineBufferGeoJson = useMemo(
+    () => buildPackBoundsGeoJson(paddedOfflineBounds(pack)),
+    [pack],
   );
   const viewCone = useMemo(() => {
     if (!user) {
@@ -246,6 +258,32 @@ export function OfflineTopoMap({
                 id="contour-lines"
                 type="line"
                 paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
+              />
+            </GeoJSONSource>
+          </>
+        )}
+        {showPackBounds && (
+          <>
+            <GeoJSONSource id="offline-topo-buffer" data={offlineBufferGeoJson}>
+              <Layer
+                id="offline-topo-buffer-line"
+                type="line"
+                paint={{
+                  'line-color': 'rgba(56, 189, 248, 0.7)',
+                  'line-width': 1.5,
+                  'line-dasharray': [2, 4],
+                }}
+              />
+            </GeoJSONSource>
+            <GeoJSONSource id="pack-bounds" data={packBoundsGeoJson}>
+              <Layer
+                id="pack-bounds-line"
+                type="line"
+                paint={{
+                  'line-color': '#F0B429',
+                  'line-width': 2,
+                  'line-dasharray': [4, 3],
+                }}
               />
             </GeoJSONSource>
           </>

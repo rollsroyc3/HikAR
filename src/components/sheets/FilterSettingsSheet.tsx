@@ -315,6 +315,7 @@ export function FilterSettingsSheet({
                 developerMode,
                 mockLocation: developerMode ? settings.mockLocation : false,
                 showDebug: developerMode ? settings.showDebug : false,
+                showPackBounds: developerMode ? settings.showPackBounds : false,
                 enableDevPacks: developerMode ? settings.enableDevPacks : false,
                 packSelection: developerMode ? settings.packSelection : 'auto',
               })
@@ -335,6 +336,16 @@ export function FilterSettingsSheet({
               <Switch
                 value={settings.showDebug}
                 onValueChange={(showDebug) => onChange({ ...settings, showDebug })}
+              />
+            </View>
+            <View style={styles.row}>
+              <View>
+                <Text style={styles.rowLabel}>Show pack bounds</Text>
+                <Text style={styles.hint}>Outline the active pack and offline topo buffer on the map</Text>
+              </View>
+              <Switch
+                value={settings.showPackBounds}
+                onValueChange={(showPackBounds) => onChange({ ...settings, showPackBounds })}
               />
             </View>
             <View style={styles.row}>

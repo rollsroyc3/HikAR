@@ -397,6 +397,7 @@ export function HikARScreen() {
           mapMode={settings.mapMode}
           focus={mapFocus}
           selectedPoi={mapSelectedPoi}
+          showPackBounds={settings.developerMode && settings.showPackBounds}
           onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
           onSelectPoi={(poi) => {
             setMapSelectedPoi(poi);
