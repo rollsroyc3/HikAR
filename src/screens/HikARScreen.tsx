@@ -35,6 +35,7 @@ import { StatusPill } from '../components/ar/StatusPill';
 import { MarkerLeader, PoiBadge } from '../components/ar/PoiBadge';
 import { EdgeIndicator } from '../components/ar/EdgeIndicator';
 import { ClusterPill } from '../components/ar/ClusterPill';
+import { ClusterSheet } from '../components/sheets/ClusterSheet';
 import { TapToAlign } from '../components/ar/TapToAlign';
 import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
 import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
@@ -52,7 +53,7 @@ export function HikARScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
-  const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
+  const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
   const [size, setSize] = useState({ width: 390, height: 844 });
 
@@ -147,7 +148,6 @@ export function HikARScreen() {
     () =>
       declutterMarkers(smoothed, {
         selectedId: selected?.poi.id ?? null,
-        expandedClusterId,
         hideBehindRidge: settings.hideBehindRidge,
         screenWidth: size.width,
         screenHeight: size.height,
@@ -155,7 +155,6 @@ export function HikARScreen() {
     [
       smoothed,
       selected?.poi.id,
-      expandedClusterId,
       settings.hideBehindRidge,
       size.width,
       size.height,
@@ -181,6 +180,7 @@ export function HikARScreen() {
 
   const openPoi = (item: ProjectedPoi) => {
     setSelected(item);
+    setClusterItems(null);
     setSettingsOpen(false);
   };
 
@@ -241,12 +241,7 @@ export function HikARScreen() {
               <ClusterPill
                 key={layout.id}
                 layout={layout}
-                expanded={expandedClusterId === layout.id}
-                onPress={(cluster) =>
-                  setExpandedClusterId((current) =>
-                    current === cluster.id ? null : cluster.id,
-                  )
-                }
+                onPress={(cluster) => setClusterItems(cluster.clusterItems ?? [])}
               />
             ) : layout.item ? (
               <PoiBadge
@@ -264,6 +259,7 @@ export function HikARScreen() {
             <EdgeIndicator
               key={indicator.item.poi.id}
               indicator={indicator}
+              units={settings.units}
               onPress={openPoi}
             />
           ))}
@@ -351,6 +347,13 @@ export function HikARScreen() {
           onClose={() => setMapOpen(false)}
         />
       )}
+
+      <ClusterSheet
+        items={clusterItems}
+        units={settings.units}
+        onClose={() => setClusterItems(null)}
+        onSelect={openPoi}
+      />
 
       <PoiDetailSheet
         item={selected}

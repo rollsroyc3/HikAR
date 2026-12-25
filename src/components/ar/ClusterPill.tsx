@@ -4,18 +4,17 @@ import { LaidOutMarker } from '../../ar/declutter';
 
 interface ClusterPillProps {
   layout: LaidOutMarker;
-  expanded?: boolean;
   onPress: (layout: LaidOutMarker) => void;
 }
 
-export function ClusterPill({ layout, expanded = false, onPress }: ClusterPillProps) {
+export function ClusterPill({ layout, onPress }: ClusterPillProps) {
   const count = layout.clusterItems?.length ?? 0;
   return (
     <Pressable
       onPress={() => onPress(layout)}
       style={[styles.pill, { left: layout.x - 22, top: layout.y - 14 }]}
     >
-      <Text style={styles.text}>{expanded ? '−' : `+${count}`}</Text>
+      <Text style={styles.text}>{`+${count}`}</Text>
     </Pressable>
   );
 }

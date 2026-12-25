@@ -29,7 +29,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showDebug: false,
   enableDevPacks: false,
   packSelection: 'auto',
-  hideBehindRidge: false,
+  hideBehindRidge: true,
   mapMode: 'offline-topo',
 };
 

@@ -1,9 +1,17 @@
-import { ProjectedPoi } from '../types';
+import { ProjectedPoi, UnitsSystem } from '../types';
+import { formatDistance } from '../geo/units';
+
+export function formatEdgeIndicatorDistance(
+  distanceMeters: number,
+  units: UnitsSystem,
+): string {
+  return formatDistance(distanceMeters, units);
+}
 
 export const MAX_EDGE_INDICATORS_PER_SIDE = 3;
 export const EDGE_INDICATOR_SLOT_PX = 48;
-export const EDGE_INDICATOR_WIDTH = 72;
-export const EDGE_INDICATOR_HEIGHT = 44;
+export const EDGE_INDICATOR_WIDTH = 92;
+export const EDGE_INDICATOR_HEIGHT = 32;
 
 export interface LaidOutEdgeIndicator {
   item: ProjectedPoi;

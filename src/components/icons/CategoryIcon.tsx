@@ -1,6 +1,30 @@
 import React from 'react';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { CATEGORY_COLORS, PoiCategory } from '../../types';
+import { ALL_CATEGORIES, CATEGORY_COLORS, PoiCategory } from '../../types';
+
+/** Stable icon ids used by tests so a category never falls back to a dash. */
+export const CATEGORY_ICON_MARKS: Record<PoiCategory, string> = {
+  arch: 'arch',
+  overlook: 'overlook',
+  trailhead: 'trailhead',
+  campsite: 'campsite',
+  water: 'water',
+  parking: 'parking',
+  junction: 'junction',
+  business: 'business',
+};
+
+export function categoryIconMark(category: PoiCategory): string {
+  const mark = CATEGORY_ICON_MARKS[category];
+  return mark && mark !== '-' && mark !== '−' ? mark : CATEGORY_ICON_MARKS.trailhead;
+}
+
+export function categoriesMissingIcons(): PoiCategory[] {
+  return ALL_CATEGORIES.filter((category) => {
+    const mark = categoryIconMark(category);
+    return !mark || mark === '-' || mark === '−';
+  });
+}
 
 interface CategoryIconProps {
   category: PoiCategory;
