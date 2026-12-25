@@ -63,6 +63,7 @@ export function HikARScreen() {
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
   const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [mapSelectedPoi, setMapSelectedPoi] = useState<PointOfInterest | null>(null);
   const [size, setSize] = useState({ width: 390, height: 844 });
 
   useEffect(() => {
@@ -381,14 +382,25 @@ export function HikARScreen() {
           carPin={carPin}
           mapMode={settings.mapMode}
           focus={mapFocus}
+          selectedPoi={mapSelectedPoi}
+          userElevationM={userElevation}
+          units={settings.units}
           onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
-          onSelectPoi={openPoiFromList}
+          onSelectPoi={(poi) => {
+            setMapSelectedPoi(poi);
+            setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
+          }}
+          onClearSelection={() => setMapSelectedPoi(null)}
+          onOpenDetails={(poi) => openPoiFromList(poi)}
           onDropCar={() => {
             const next = carPin || !fix ? null : { latitude: fix.latitude, longitude: fix.longitude };
             setCarPin(next);
             saveCarPin(next).catch(() => undefined);
           }}
-          onClose={() => setMapOpen(false)}
+          onClose={() => {
+            setMapOpen(false);
+            setMapSelectedPoi(null);
+          }}
           offlineTopoReady={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
           offlineDownloadLabel={
             (settings.mapMode === 'offline-topo' ||
@@ -418,6 +430,7 @@ export function HikARScreen() {
         onClose={() => setSelected(null)}
         onShowOnMap={(item) => {
           setSelected(null);
+          setMapSelectedPoi(item.poi);
           setMapFocus({
             latitude: item.poi.latitude,
             longitude: item.poi.longitude,

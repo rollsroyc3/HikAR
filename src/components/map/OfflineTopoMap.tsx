@@ -1,9 +1,10 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding, resolvedBottomInset } from '../../layout/safeArea';
 import {
   Camera,
+  type CameraRef,
   GeoJSONSource,
   Layer,
   Map,
@@ -16,7 +17,10 @@ import {
   PointOfInterest,
 } from '../../types';
 import { buildContours, buildHillshadePolygons } from '../../geo/contours';
-import { destinationPoint } from '../../geo/haversine';
+import { destinationPoint, distanceMeters } from '../../geo/haversine';
+import { resolveElevation } from '../../geo/dem';
+import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { UnitsSystem } from '../../types';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CarPin } from '../../storage/settings';
 import {
@@ -36,8 +40,13 @@ interface OfflineTopoMapProps {
   carPin: CarPin | null;
   mapMode: MapMode;
   focus?: LatLon | null;
+  selectedPoi?: PointOfInterest | null;
+  userElevationM?: number;
+  units?: UnitsSystem;
   onMapModeChange: (mode: MapMode) => void;
   onSelectPoi: (poi: PointOfInterest) => void;
+  onClearSelection?: () => void;
+  onOpenDetails?: (poi: PointOfInterest) => void;
   onDropCar: () => void;
   onClose: () => void;
   offlineTopoReady?: boolean;
@@ -54,8 +63,13 @@ export function OfflineTopoMap({
   carPin,
   mapMode,
   focus,
+  selectedPoi = null,
+  userElevationM,
+  units = 'imperial',
   onMapModeChange,
   onSelectPoi,
+  onClearSelection,
+  onOpenDetails,
   onDropCar,
   onClose,
   offlineTopoReady = false,
@@ -64,6 +78,8 @@ export function OfflineTopoMap({
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
   const bottomInset = resolvedBottomInset(insets.bottom);
+  const cameraRef = useRef<CameraRef>(null);
+  const ignoreMapPressUntil = useRef(0);
   const renderCachedTopo =
     offlineTopoReady && (mapMode === 'offline-topo' || mapMode === 'usgs-topo');
   const mapStyle = useMemo(
@@ -105,11 +121,50 @@ export function OfflineTopoMap({
 
   const center = focus ?? user ?? pack.manifest.center;
   const offlineTerrain = showsOfflineTerrain(mapMode) && !renderCachedTopo;
+  const visiblePois = pois.filter((poi) => enabledCategories.has(poi.category));
+  const orderedPois = selectedPoi
+    ? [
+        ...visiblePois.filter((poi) => poi.id !== selectedPoi.id),
+        ...visiblePois.filter((poi) => poi.id === selectedPoi.id),
+      ]
+    : visiblePois;
+
+  useEffect(() => {
+    if (!selectedPoi) {
+      return;
+    }
+    cameraRef.current?.easeTo({
+      center: [selectedPoi.longitude, selectedPoi.latitude],
+      duration: 450,
+    });
+  }, [selectedPoi]);
+
+  const selectedDistance =
+    selectedPoi && user ? distanceMeters(user, selectedPoi) : null;
+  const selectedElevationDelta =
+    selectedPoi && userElevationM != null
+      ? resolveElevation(
+          pack.dem,
+          selectedPoi,
+          selectedPoi.elevationMeters,
+          true,
+        ) - userElevationM
+      : null;
 
   return (
     <View style={styles.container}>
-      <Map style={styles.map} mapStyle={mapStyle}>
+      <Map
+        style={styles.map}
+        mapStyle={mapStyle}
+        onPress={() => {
+          if (Date.now() < ignoreMapPressUntil.current) {
+            return;
+          }
+          onClearSelection?.();
+        }}
+      >
         <Camera
+          ref={cameraRef}
           initialViewState={{
             center: [center.longitude, center.latitude],
             zoom: pack.manifest.map.defaultZoom,
@@ -142,20 +197,35 @@ export function OfflineTopoMap({
             />
           </GeoJSONSource>
         )}
-        {pois
-          .filter((poi) => enabledCategories.has(poi.category))
-          .map((poi) => (
+        {orderedPois.map((poi) => {
+          const selected = selectedPoi?.id === poi.id;
+          return (
             <Marker
               key={poi.id}
               id={poi.id}
               lngLat={[poi.longitude, poi.latitude]}
-              onPress={() => onSelectPoi(poi)}
+              anchor="bottom"
+              onPress={() => {
+                ignoreMapPressUntil.current = Date.now() + 350;
+                onSelectPoi(poi);
+              }}
             >
-              <View style={styles.pin}>
-                <CategoryIcon category={poi.category} size={14} />
+              <View style={styles.markerWrap}>
+                {selected && (
+                  <View style={styles.namePill}>
+                    <Text style={styles.namePillText} numberOfLines={1}>
+                      {poi.name}
+                    </Text>
+                  </View>
+                )}
+                <View style={[styles.pin, selected && styles.pinSelected]}>
+                  {selected && <View style={styles.pinHalo} />}
+                  <CategoryIcon category={poi.category} size={selected ? 18 : 14} />
+                </View>
               </View>
             </Marker>
-          ))}
+          );
+        })}
         {user && (
           <Marker id="user" lngLat={[user.longitude, user.latitude]}>
             <View style={styles.userDot} />
@@ -181,11 +251,40 @@ export function OfflineTopoMap({
 
       {offlineDownloadLabel && onDownloadOfflineTopo && (
         <Pressable
-          style={[styles.downloadPill, { bottom: bottomInset + 84 }]}
+          style={[
+            styles.downloadPill,
+            { bottom: bottomInset + (selectedPoi ? 168 : 84) },
+          ]}
           onPress={onDownloadOfflineTopo}
         >
           <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
         </Pressable>
+      )}
+
+      {selectedPoi && (
+        <View style={[styles.selectedCard, { bottom: bottomInset + 84 }]}>
+          <CategoryIcon category={selectedPoi.category} size={16} />
+          <View style={styles.selectedCopy}>
+            <Text style={styles.selectedName} numberOfLines={1}>
+              {selectedPoi.name}
+            </Text>
+            <Text style={styles.selectedMeta} numberOfLines={1}>
+              {selectedDistance != null ? formatDistance(selectedDistance, units) : '—'}
+              {selectedElevationDelta != null
+                ? ` · ${formatElevationDelta(selectedElevationDelta, units)}`
+                : ''}
+            </Text>
+          </View>
+          <Pressable onPress={() => onOpenDetails?.(selectedPoi)}>
+            <Text style={styles.selectedAction}>Details</Text>
+          </Pressable>
+          <Pressable onPress={onClose}>
+            <Text style={styles.selectedAction}>Back to Camera</Text>
+          </Pressable>
+          <Pressable onPress={() => onClearSelection?.()}>
+            <Text style={styles.selectedDismiss}>Dismiss</Text>
+          </Pressable>
+        </View>
       )}
 
       <View style={[styles.modeBar, { bottom: bottomInset + 36 }]}>
@@ -246,6 +345,22 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
   },
+  markerWrap: {
+    alignItems: 'center',
+  },
+  namePill: {
+    marginBottom: 4,
+    maxWidth: 160,
+    backgroundColor: 'rgba(10,12,10,0.88)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  namePillText: {
+    color: '#fff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
   pin: {
     width: 28,
     height: 28,
@@ -255,6 +370,59 @@ const styles = StyleSheet.create({
     borderColor: '#fff',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  pinSelected: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderColor: '#F0B429',
+    borderWidth: 3,
+    zIndex: 4,
+  },
+  pinHalo: {
+    position: 'absolute',
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    borderWidth: 2,
+    borderColor: '#F0B429',
+    opacity: 0.9,
+  },
+  selectedCard: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    minHeight: 56,
+    borderRadius: 16,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    backgroundColor: 'rgba(10,12,10,0.9)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  selectedCopy: {
+    flex: 1,
+  },
+  selectedName: {
+    color: '#fff',
+    fontWeight: '800',
+    fontSize: 13,
+  },
+  selectedMeta: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  selectedAction: {
+    color: '#F0B429',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  selectedDismiss: {
+    color: 'rgba(255,255,255,0.72)',
+    fontWeight: '700',
+    fontSize: 12,
   },
   userDot: {
     width: 14,
