@@ -180,8 +180,15 @@ describe('PackManager', () => {
     const aurora = manager.get('aurora-in-test');
     expect(aurora.manifest.isDevPack).toBe(true);
     expect(aurora.manifest.magneticDeclinationDeg).toBe(-5.8);
-    expect(aurora.pois.length).toBeGreaterThanOrEqual(15);
-    expect(aurora.pois.length).toBeLessThanOrEqual(25);
+    expect(aurora.pois.length).toBe(48);
+    expect(new Set(aurora.pois.map((poi) => poi.id)).size).toBe(48);
+    expect(aurora.pois.some((poi) => poi.id === 'cobb-hill')).toBe(true);
+    expect(aurora.pois.some((poi) => poi.id === 'hough-lake')).toBe(true);
+    expect(
+      aurora.pois
+        .filter((poi) => poi.category === 'business')
+        .every((poi) => poi.layer === 'business'),
+    ).toBe(true);
     expect(aurora.dem.elevations.length).toBe(aurora.dem.cols * aurora.dem.rows);
   });
 
