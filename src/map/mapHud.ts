@@ -38,7 +38,7 @@ export function mapHudLayout(
     selectedCardBottom,
     selectedCardRight: MAP_HUD_EDGE + MAP_CAMERA_BUTTON_WIDTH + MAP_HUD_GAP,
     attributionBottom: selectedCardOpen
-      ? selectedCardBottom + 64
+      ? selectedCardBottom + 78
       : cameraBottom + 44,
   };
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useSwipeDismiss } from '../../gestures/useSwipeDismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   mapHudLayout,
@@ -382,31 +383,21 @@ export function OfflineTopoMap({
       )}
 
       {selectedPoi && (
-        <View
-          style={[
-            styles.selectedCard,
-            { bottom: hud.selectedCardBottom, right: hud.selectedCardRight },
-          ]}
-        >
-          <CategoryIcon category={selectedPoi.category} size={16} />
-          <View style={styles.selectedCopy}>
-            <Text style={styles.selectedName} numberOfLines={1}>
-              {selectedPoi.name}
-            </Text>
-            <Text style={styles.selectedMeta} numberOfLines={1}>
-              {selectedDistance != null ? formatDistance(selectedDistance, units) : '—'}
-              {selectedElevationDelta != null
-                ? ` · ${formatElevationDelta(selectedElevationDelta, units)}`
-                : ''}
-            </Text>
-          </View>
-          <Pressable onPress={() => onOpenDetails?.(selectedPoi)}>
-            <Text style={styles.selectedAction}>Details</Text>
-          </Pressable>
-          <Pressable onPress={() => onClearSelection?.()}>
-            <Text style={styles.selectedDismiss}>Dismiss</Text>
-          </Pressable>
-        </View>
+        <MapSelectedPoiCard
+          poi={selectedPoi}
+          distanceLabel={
+            selectedDistance != null ? formatDistance(selectedDistance, units) : '—'
+          }
+          elevationLabel={
+            selectedElevationDelta != null
+              ? formatElevationDelta(selectedElevationDelta, units)
+              : null
+          }
+          bottom={hud.selectedCardBottom}
+          right={hud.selectedCardRight}
+          onOpenDetails={() => onOpenDetails?.(selectedPoi)}
+          onDismiss={() => onClearSelection?.()}
+        />
       )}
 
       <Pressable
@@ -422,6 +413,63 @@ export function OfflineTopoMap({
         {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
       </Text>
     </View>
+  );
+}
+
+function MapSelectedPoiCard({
+  poi,
+  distanceLabel,
+  elevationLabel,
+  bottom,
+  right,
+  onOpenDetails,
+  onDismiss,
+}: {
+  poi: PointOfInterest;
+  distanceLabel: string;
+  elevationLabel: string | null;
+  bottom: number;
+  right: number;
+  onOpenDetails: () => void;
+  onDismiss: () => void;
+}) {
+  const swipe = useSwipeDismiss(onDismiss);
+
+  return (
+    <Animated.View
+      {...swipe.panHandlers}
+      collapsable={false}
+      style={[
+        styles.selectedCard,
+        {
+          bottom,
+          right,
+          transform: [{ translateY: swipe.translateY }],
+        },
+      ]}
+    >
+      <View style={styles.selectedHandleHit}>
+        <View style={styles.selectedHandle} />
+      </View>
+      <View style={styles.selectedRow}>
+        <CategoryIcon category={poi.category} size={16} />
+        <View style={styles.selectedCopy}>
+          <Text style={styles.selectedName} numberOfLines={1}>
+            {poi.name}
+          </Text>
+          <Text style={styles.selectedMeta} numberOfLines={1}>
+            {distanceLabel}
+            {elevationLabel ? ` · ${elevationLabel}` : ''}
+          </Text>
+        </View>
+        <Pressable onPress={onOpenDetails}>
+          <Text style={styles.selectedAction}>Details</Text>
+        </Pressable>
+        <Pressable onPress={onDismiss}>
+          <Text style={styles.selectedDismiss}>Dismiss</Text>
+        </Pressable>
+      </View>
+    </Animated.View>
   );
 }
 
@@ -535,8 +583,21 @@ const styles = StyleSheet.create({
     minHeight: 56,
     borderRadius: 16,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingTop: 6,
+    paddingBottom: 8,
     backgroundColor: 'rgba(10,12,10,0.9)',
+  },
+  selectedHandleHit: {
+    alignItems: 'center',
+    paddingBottom: 6,
+  },
+  selectedHandle: {
+    width: 36,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  selectedRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

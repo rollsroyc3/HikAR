@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSwipeDismiss } from '../../gestures/useSwipeDismiss';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
@@ -27,6 +28,7 @@ export function PoiDetailSheet({
   onShowOnMap,
 }: PoiDetailSheetProps) {
   const insets = useSafeAreaInsets();
+  const swipe = useSwipeDismiss(onClose);
 
   if (!item) {
     return null;
@@ -35,17 +37,27 @@ export function PoiDetailSheet({
   const coords = `${item.poi.latitude.toFixed(5)}, ${item.poi.longitude.toFixed(5)}`;
 
   return (
-    <View style={[styles.sheet, { paddingBottom: bottomOverlayPadding(insets.bottom, 16) }]}>
-      <View style={styles.handle} />
-      <View style={styles.header}>
-        <CategoryIcon category={item.poi.category} size={22} />
-        <View style={styles.headerCopy}>
-          <Text style={styles.name}>{item.poi.name}</Text>
-          <Text style={styles.category}>{CATEGORY_LABELS[item.poi.category]}</Text>
+    <Animated.View
+      style={[
+        styles.sheet,
+        {
+          paddingBottom: bottomOverlayPadding(insets.bottom, 16),
+          transform: [{ translateY: swipe.translateY }],
+        },
+      ]}
+    >
+      <View {...swipe.panHandlers} collapsable={false}>
+        <View style={styles.handle} />
+        <View style={styles.header}>
+          <CategoryIcon category={item.poi.category} size={22} />
+          <View style={styles.headerCopy}>
+            <Text style={styles.name}>{item.poi.name}</Text>
+            <Text style={styles.category}>{CATEGORY_LABELS[item.poi.category]}</Text>
+          </View>
+          <Pressable onPress={onClose} style={styles.close}>
+            <Text style={styles.closeText}>✕</Text>
+          </Pressable>
         </View>
-        <Pressable onPress={onClose} style={styles.close}>
-          <Text style={styles.closeText}>✕</Text>
-        </Pressable>
       </View>
       <View style={styles.stats}>
         <Stat label="Distance" value={formatDistance(item.distanceMeters, units)} />
@@ -58,7 +70,9 @@ export function PoiDetailSheet({
       <Text style={styles.status}>
         {item.visible ? 'Visible from here' : 'Behind ridge / terrain'}
       </Text>
-      <Text style={styles.note}>{item.poi.note}</Text>
+      <ScrollView style={styles.noteScroll} nestedScrollEnabled>
+        <Text style={styles.note}>{item.poi.note}</Text>
+      </ScrollView>
       <View style={styles.actions}>
         <Pressable style={styles.primary} onPress={() => onShowOnMap(item)}>
           <Text style={styles.primaryText}>Show on Map</Text>
@@ -70,7 +84,7 @@ export function PoiDetailSheet({
           <Text style={styles.secondaryText}>Copy Coords</Text>
         </Pressable>
       </View>
-    </View>
+    </Animated.View>
   );
 }
 
@@ -156,8 +170,11 @@ const styles = StyleSheet.create({
     color: '#F0B429',
     fontWeight: '700',
   },
-  note: {
+  noteScroll: {
     marginTop: 8,
+    maxHeight: 96,
+  },
+  note: {
     color: 'rgba(255,255,255,0.78)',
     lineHeight: 20,
   },

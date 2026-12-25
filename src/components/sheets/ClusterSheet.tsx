@@ -1,5 +1,6 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSwipeDismiss } from '../../gestures/useSwipeDismiss';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProjectedPoi, UnitsSystem } from '../../types';
 import { clusterPickerRows } from '../../ar/clusterPicker';
@@ -16,6 +17,7 @@ interface ClusterSheetProps {
 
 export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetProps) {
   const insets = useSafeAreaInsets();
+  const swipe = useSwipeDismiss(onClose);
   if (!items || items.length === 0) {
     return null;
   }
@@ -25,13 +27,23 @@ export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetPr
   return (
     <View style={styles.backdrop}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-      <View style={[styles.sheet, { paddingBottom: bottomOverlayPadding(insets.bottom, 16) }]}>
-        <View style={styles.handle} />
-        <View style={styles.header}>
-          <Text style={styles.title}>{rows.length} landmarks</Text>
-          <Pressable onPress={onClose}>
-            <Text style={styles.close}>Done</Text>
-          </Pressable>
+      <Animated.View
+        style={[
+          styles.sheet,
+          {
+            paddingBottom: bottomOverlayPadding(insets.bottom, 16),
+            transform: [{ translateY: swipe.translateY }],
+          },
+        ]}
+      >
+        <View {...swipe.panHandlers} collapsable={false}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <Text style={styles.title}>{rows.length} landmarks</Text>
+            <Pressable onPress={onClose}>
+              <Text style={styles.close}>Done</Text>
+            </Pressable>
+          </View>
         </View>
         <ScrollView>
           {rows.map((row) => (
@@ -51,7 +63,7 @@ export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetPr
             </Pressable>
           ))}
         </ScrollView>
-      </View>
+      </Animated.View>
     </View>
   );
 }
