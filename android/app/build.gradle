@@ -121,10 +121,4 @@ dependencies {
     } else {
         implementation jscFlavor
     }
-
-    // ViroReact native modules
-    implementation project(':arcore_client')
-    implementation project(':gvr_common')
-    implementation project(':viro_renderer')
-    implementation project(':react_viro')
 }

@@ -1,0 +1,6 @@
+{
+  "styleName": "aurora-offline-topo",
+  "attribution": "Elevation: SRTM / USGS. Local test POIs: HikAR Aurora pack.",
+  "hillshade": true,
+  "contourIntervalMeters": 10
+}

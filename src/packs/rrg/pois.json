@@ -1,0 +1,592 @@
+[
+  {
+    "id": "natural-bridge",
+    "name": "Natural Bridge",
+    "category": "arch",
+    "latitude": 37.772584,
+    "longitude": -83.684358,
+    "notability": 5,
+    "note": "Sky Lift or Original Trail from the state park lodge. Stay on the marked path to the arch."
+  },
+  {
+    "id": "sky-bridge",
+    "name": "Sky Bridge",
+    "category": "arch",
+    "latitude": 37.818836,
+    "longitude": -83.579036,
+    "notability": 5,
+    "note": "0.7 mile loop from Sky Bridge picnic area. You can walk over and under the arch."
+  },
+  {
+    "id": "grays-arch",
+    "name": "Gray's Arch",
+    "category": "arch",
+    "latitude": 37.816986,
+    "longitude": -83.658031,
+    "notability": 5,
+    "note": "About 1.2 miles from Tunnel Ridge Road parking via Gray's Arch Trail. Steep stairs near the arch."
+  },
+  {
+    "id": "rock-bridge",
+    "name": "Rock Bridge",
+    "category": "arch",
+    "latitude": 37.768611,
+    "longitude": -83.558333,
+    "notability": 4,
+    "note": "Reached on the Rock Bridge / Creation Falls loop from Rock Bridge Road picnic area."
+  },
+  {
+    "id": "double-arch",
+    "name": "Double Arch",
+    "category": "arch",
+    "latitude": 37.837035,
+    "longitude": -83.684362,
+    "notability": 4,
+    "note": "Spur off Double Arch Trail near Auxier Ridge. Short scramble to the twin openings."
+  },
+  {
+    "id": "princess-arch",
+    "name": "Princess Arch",
+    "category": "arch",
+    "latitude": 37.8239,
+    "longitude": -83.6194,
+    "notability": 3,
+    "note": "Very short trail beside Chimney Top parking. Easy add-on before the overlook."
+  },
+  {
+    "id": "courthouse-rock",
+    "name": "Courthouse Rock",
+    "category": "overlook",
+    "latitude": 37.842458,
+    "longitude": -83.678523,
+    "notability": 4,
+    "note": "Rock formation on the Auxier Ridge / Double Arch loop with valley views."
+  },
+  {
+    "id": "chimney-top",
+    "name": "Chimney Top Rock",
+    "category": "overlook",
+    "latitude": 37.822481,
+    "longitude": -83.623111,
+    "notability": 5,
+    "note": "Paved 0.6 mile out-and-back from Chimney Top Road. Stay behind the rail; cliff edges are fatal."
+  },
+  {
+    "id": "auxier-ridge",
+    "name": "Auxier Ridge",
+    "category": "overlook",
+    "latitude": 37.8248,
+    "longitude": -83.6705,
+    "notability": 5,
+    "note": "Ridge walk with repeated cliff-edge views. Tunnel Ridge Road parking at the west end."
+  },
+  {
+    "id": "hansons-point",
+    "name": "Hanson's Point",
+    "category": "overlook",
+    "latitude": 37.81661,
+    "longitude": -83.626606,
+    "notability": 4,
+    "note": "Unofficial spur near Chimney Top with a wide gorge view. Exposed edges; no rail."
+  },
+  {
+    "id": "half-moon",
+    "name": "Half Moon Lookout",
+    "category": "overlook",
+    "latitude": 37.819558,
+    "longitude": -83.621388,
+    "notability": 3,
+    "note": "Cliff viewpoint across the Red River from Chimney Top. Approach only on durable rock."
+  },
+  {
+    "id": "haystack-rock",
+    "name": "Haystack Rock",
+    "category": "overlook",
+    "latitude": 37.836757,
+    "longitude": -83.676862,
+    "notability": 3,
+    "note": "Prominent rock on Auxier Ridge. Viewpoint is a short walk from the ridge trail."
+  },
+  {
+    "id": "creation-falls",
+    "name": "Creation Falls",
+    "category": "waterfall",
+    "latitude": 37.769411,
+    "longitude": -83.561751,
+    "notability": 4,
+    "note": "Waterfall on the Rock Bridge loop. Best after rain; rocks stay slick."
+  },
+  {
+    "id": "cloud-splitter",
+    "name": "Cloud Splitter",
+    "category": "overlook",
+    "latitude": 37.837591,
+    "longitude": -83.620471,
+    "notability": 4,
+    "note": "Long ridge scramble above Swift Camp Creek. Route-finding required; not a maintained trail."
+  },
+  {
+    "id": "indian-staircase",
+    "name": "Indian Staircase",
+    "category": "overlook",
+    "latitude": 37.846241,
+    "longitude": -83.615755,
+    "notability": 3,
+    "note": "Steep unofficial climb near Star Gap. High consequence; many hikers turn around."
+  },
+  {
+    "id": "lovers-leap",
+    "name": "Lover's Leap",
+    "category": "overlook",
+    "latitude": 37.77898,
+    "longitude": -83.685195,
+    "notability": 3,
+    "note": "Natural Bridge State Park overlook reached by the Original Trail or Sky Lift."
+  },
+  {
+    "id": "angel-windows",
+    "name": "Angel Windows",
+    "category": "arch",
+    "latitude": 37.800092,
+    "longitude": -83.596304,
+    "notability": 3,
+    "note": "Small openings near Courthouse Rock on the Auxier loop."
+  },
+  {
+    "id": "whistling-arch",
+    "name": "Whistling Arch",
+    "category": "arch",
+    "latitude": 37.807468,
+    "longitude": -83.593809,
+    "notability": 3,
+    "note": "Arch above Swift Camp Creek. Access via Rough Trail or creek routes; check water levels."
+  },
+  {
+    "id": "chimney-top-th",
+    "name": "Chimney Top Trailhead",
+    "category": "trailhead",
+    "latitude": 37.824828,
+    "longitude": -83.618233,
+    "notability": 4,
+    "note": "Paved overlook trail and Princess Arch start here. Lot fills early on weekends."
+  },
+  {
+    "id": "grays-arch-th",
+    "name": "Gray's Arch Trailhead",
+    "category": "trailhead",
+    "latitude": 37.808157,
+    "longitude": -83.657508,
+    "notability": 4,
+    "note": "Tunnel Ridge Road parking for Gray's Arch and Rough Trail connections."
+  },
+  {
+    "id": "sky-bridge-th",
+    "name": "Sky Bridge Trailhead",
+    "category": "trailhead",
+    "latitude": 37.818206,
+    "longitude": -83.581825,
+    "notability": 4,
+    "note": "Start of the Sky Bridge loop. Restrooms and picnic tables at the recreation area."
+  },
+  {
+    "id": "rock-bridge-th",
+    "name": "Rock Bridge Trailhead",
+    "category": "trailhead",
+    "latitude": 37.7701,
+    "longitude": -83.567,
+    "notability": 4,
+    "note": "Picnic area at the end of Rock Bridge Road. Loop can be hiked either direction."
+  },
+  {
+    "id": "auxier-th",
+    "name": "Auxier Ridge Trailhead",
+    "category": "trailhead",
+    "latitude": 37.8202,
+    "longitude": -83.681,
+    "notability": 4,
+    "note": "West end of Tunnel Ridge Road. Auxier Ridge and Double Arch both start here."
+  },
+  {
+    "id": "natural-bridge-th",
+    "name": "Natural Bridge Trailhead",
+    "category": "trailhead",
+    "latitude": 37.7764,
+    "longitude": -83.6826,
+    "notability": 4,
+    "note": "State park trailhead for Original Trail, Balanced Rock, and the Sky Lift."
+  },
+  {
+    "id": "koomer-ridge-th",
+    "name": "Koomer Ridge Trailhead",
+    "category": "trailhead",
+    "latitude": 37.7906,
+    "longitude": -83.6238,
+    "notability": 3,
+    "note": "Campground trailhead for Koomer Ridge trails toward Hidden Arch and Natural Bridge backcountry."
+  },
+  {
+    "id": "gladie-th",
+    "name": "Gladie Learning Center",
+    "category": "trailhead",
+    "latitude": 37.8347,
+    "longitude": -83.6094,
+    "notability": 3,
+    "note": "Visitor stop on KY-715 with restrooms, maps, and nearby trail access. Hours vary by season."
+  },
+  {
+    "id": "nada-tunnel",
+    "name": "Nada Tunnel",
+    "category": "trailhead",
+    "latitude": 37.81722,
+    "longitude": -83.68083,
+    "notability": 4,
+    "note": "One-lane historic tunnel on KY-77, the usual western gateway into the gorge."
+  },
+  {
+    "id": "pinch-em-tight",
+    "name": "Pinch-em-tight Trailhead",
+    "category": "trailhead",
+    "latitude": 37.805389,
+    "longitude": -83.655472,
+    "notability": 3,
+    "note": "KY-715 pull-off for Pinch-em-tight and Rough Trail connections."
+  },
+  {
+    "id": "chimney-top-parking",
+    "name": "Chimney Top Parking",
+    "category": "parking",
+    "latitude": 37.8247,
+    "longitude": -83.618,
+    "notability": 4,
+    "note": "Main lot at the end of Chimney Top Road. Overflow parking along the road when full."
+  },
+  {
+    "id": "grays-arch-parking",
+    "name": "Gray's Arch Parking",
+    "category": "parking",
+    "latitude": 37.808,
+    "longitude": -83.6574,
+    "notability": 4,
+    "note": "Gravel lot on Tunnel Ridge Road. Arrive early on weekends."
+  },
+  {
+    "id": "sky-bridge-parking",
+    "name": "Sky Bridge Parking",
+    "category": "parking",
+    "latitude": 37.8177,
+    "longitude": -83.5825,
+    "notability": 4,
+    "note": "Paved recreation-area lot. Restrooms nearby."
+  },
+  {
+    "id": "rock-bridge-parking",
+    "name": "Rock Bridge Parking",
+    "category": "parking",
+    "latitude": 37.77,
+    "longitude": -83.5668,
+    "notability": 3,
+    "note": "Picnic-area parking at the end of Rock Bridge Road."
+  },
+  {
+    "id": "auxier-parking",
+    "name": "Tunnel Ridge Parking",
+    "category": "parking",
+    "latitude": 37.8201,
+    "longitude": -83.6808,
+    "notability": 4,
+    "note": "End-of-road parking for Auxier Ridge and Double Arch."
+  },
+  {
+    "id": "natural-bridge-parking",
+    "name": "Natural Bridge Parking",
+    "category": "parking",
+    "latitude": 37.7769,
+    "longitude": -83.6833,
+    "notability": 4,
+    "note": "State park lots near the lodge and Sky Lift. Fee area in peak season."
+  },
+  {
+    "id": "koomer-parking",
+    "name": "Koomer Ridge Parking",
+    "category": "parking",
+    "latitude": 37.7898,
+    "longitude": -83.6246,
+    "notability": 3,
+    "note": "Campground and trail parking off KY-15 / Tunnel Ridge Road."
+  },
+  {
+    "id": "martin-fork-parking",
+    "name": "Martin's Fork Parking",
+    "category": "parking",
+    "latitude": 37.820223,
+    "longitude": -83.666886,
+    "notability": 2,
+    "note": "Small lot for Martin Fork and Swift Camp Creek routes."
+  },
+  {
+    "id": "koomer-camp",
+    "name": "Koomer Ridge Campground",
+    "category": "campsite",
+    "latitude": 37.7892,
+    "longitude": -83.6258,
+    "notability": 3,
+    "note": "Developed Forest Service campground. Check seasonal water and reservation status."
+  },
+  {
+    "id": "natural-bridge-camp",
+    "name": "Natural Bridge Campground",
+    "category": "campsite",
+    "latitude": 37.7794,
+    "longitude": -83.6788,
+    "notability": 3,
+    "note": "State park campground near the lodge. Reservations recommended."
+  },
+  {
+    "id": "whittleton-camp",
+    "name": "Whittleton Campground",
+    "category": "campsite",
+    "latitude": 37.780318,
+    "longitude": -83.673944,
+    "notability": 2,
+    "note": "Small Forest Service campground south of Slade. Limited sites."
+  },
+  {
+    "id": "rock-bridge-camp",
+    "name": "Rock Bridge Backcountry",
+    "category": "campsite",
+    "latitude": 37.7672,
+    "longitude": -83.5624,
+    "notability": 2,
+    "note": "Dispersed camping is restricted in the gorge. Use designated sites and current forest rules."
+  },
+  {
+    "id": "swift-camp-creek",
+    "name": "Swift Camp Creek",
+    "category": "water",
+    "latitude": 37.7748,
+    "longitude": -83.5756,
+    "notability": 3,
+    "note": "Reliable creek water in the eastern gorge. Filter or treat before drinking."
+  },
+  {
+    "id": "red-river-gladie",
+    "name": "Red River at Gladie",
+    "category": "water",
+    "latitude": 37.8336,
+    "longitude": -83.6108,
+    "notability": 3,
+    "note": "River access near Gladie. Water is silty after rain; filter well."
+  },
+  {
+    "id": "rock-bridge-creek",
+    "name": "Swift Camp Creek at Rock Bridge",
+    "category": "water",
+    "latitude": 37.7688,
+    "longitude": -83.5586,
+    "notability": 3,
+    "note": "Creek under Rock Bridge. Treat all surface water."
+  },
+  {
+    "id": "creation-falls-pool",
+    "name": "Creation Falls Pool",
+    "category": "water",
+    "latitude": 37.7693,
+    "longitude": -83.56165,
+    "notability": 2,
+    "note": "Pool below the falls. Not a treated source."
+  },
+  {
+    "id": "rough-grays-junction",
+    "name": "Rough Trail / Gray's Arch Junction",
+    "category": "junction",
+    "latitude": 37.8134,
+    "longitude": -83.6566,
+    "notability": 3,
+    "note": "Stay alert here: Gray's Arch continues downhill, Rough Trail runs the ridge."
+  },
+  {
+    "id": "auxier-branch-junction",
+    "name": "Auxier Branch Junction",
+    "category": "junction",
+    "latitude": 37.8186,
+    "longitude": -83.6724,
+    "notability": 3,
+    "note": "Split between Auxier Ridge, Double Arch, and the valley connector."
+  },
+  {
+    "id": "rock-bridge-junction",
+    "name": "Rock Bridge Loop Junction",
+    "category": "junction",
+    "latitude": 37.7694,
+    "longitude": -83.5648,
+    "notability": 2,
+    "note": "Stay on the signed Rock Bridge loop to avoid the longer Swift Camp Creek route."
+  },
+  {
+    "id": "sheltowee-nada",
+    "name": "Sheltowee Trace / Tunnel Ridge",
+    "category": "junction",
+    "latitude": 37.8164,
+    "longitude": -83.6782,
+    "notability": 3,
+    "note": "Sheltowee Trace crossing near Nada Tunnel and Tunnel Ridge Road."
+  },
+  {
+    "id": "pinch-rough-junction",
+    "name": "Pinch-em-tight / Rough Trail",
+    "category": "junction",
+    "latitude": 37.8036,
+    "longitude": -83.6368,
+    "notability": 3,
+    "note": "Major connector between Pinch-em-tight, Rough Trail, and Koomer Ridge."
+  },
+  {
+    "id": "koomer-hidden-junction",
+    "name": "Koomer Ridge / Hidden Arch",
+    "category": "junction",
+    "latitude": 37.7868,
+    "longitude": -83.6289,
+    "notability": 2,
+    "note": "Spur junction toward Hidden Arch from the Koomer Ridge trail system."
+  },
+  {
+    "id": "miguels",
+    "name": "Miguel's Pizza",
+    "category": "business",
+    "latitude": 37.783038,
+    "longitude": -83.682775,
+    "notability": 3,
+    "layer": "business",
+    "note": "Climber pizza shop and camping in Slade. Optional town layer."
+  },
+  {
+    "id": "rockhouse",
+    "name": "Red River Rockhouse",
+    "category": "business",
+    "latitude": 37.739441,
+    "longitude": -83.656156,
+    "notability": 2,
+    "layer": "business",
+    "note": "Restaurant near Natural Bridge Road. Optional town layer."
+  },
+  {
+    "id": "rrg-visitor",
+    "name": "RRG Visitor Center",
+    "category": "business",
+    "latitude": 37.795869,
+    "longitude": -83.704135,
+    "notability": 3,
+    "layer": "business",
+    "note": "Slade visitor information, maps, and restrooms. Optional town layer."
+  },
+  {
+    "id": "daniel-boone-coffee",
+    "name": "Daniel Boone Coffee Shop",
+    "category": "business",
+    "latitude": 37.790005,
+    "longitude": -83.697224,
+    "notability": 2,
+    "layer": "business",
+    "note": "Coffee stop in Slade. Optional town layer."
+  },
+  {
+    "id": "sky-bridge-station",
+    "name": "Sky Bridge Station",
+    "category": "business",
+    "latitude": 37.763418,
+    "longitude": -83.612568,
+    "notability": 2,
+    "layer": "business",
+    "note": "Food stop near the north gorge roads. Optional town layer."
+  },
+  {
+    "id": "copperas-falls",
+    "name": "Copperas Falls",
+    "category": "waterfall",
+    "latitude": 37.841469,
+    "longitude": -83.571476,
+    "notability": 4,
+    "note": "Tall seasonal falls in the northern gorge. Best after rain; the approach rock stays slick."
+  },
+  {
+    "id": "dog-fork-falls",
+    "name": "Dog Fork Falls",
+    "category": "waterfall",
+    "latitude": 37.780165,
+    "longitude": -83.577947,
+    "notability": 3,
+    "note": "Waterfall on Dog Fork of Swift Camp Creek. Check water levels before the creek approach."
+  },
+  {
+    "id": "silvermine-falls",
+    "name": "Silvermine Falls",
+    "category": "waterfall",
+    "latitude": 37.783821,
+    "longitude": -83.626204,
+    "notability": 3,
+    "note": "Small falls near the Silvermine area off Koomer Ridge. Short walk from the campground trails."
+  },
+  {
+    "id": "whittleton-arch-falls",
+    "name": "Whittleton Arch Falls",
+    "category": "waterfall",
+    "latitude": 37.782917,
+    "longitude": -83.661906,
+    "notability": 3,
+    "note": "Falls beside Whittleton Arch. Wet rock; stay on the durable approach."
+  },
+  {
+    "id": "whittleton-branch-falls",
+    "name": "Whittleton Branch Falls",
+    "category": "waterfall",
+    "latitude": 37.788939,
+    "longitude": -83.656994,
+    "notability": 3,
+    "note": "Waterfall on Whittleton Branch north of the arch. Best viewed after steady rain."
+  },
+  {
+    "id": "bell-falls",
+    "name": "Bell Falls",
+    "category": "waterfall",
+    "latitude": 37.83102,
+    "longitude": -83.602155,
+    "notability": 3,
+    "note": "Waterfall in the northern gorge near Gladie. Approach trails can be muddy."
+  },
+  {
+    "id": "whittleton-arch",
+    "name": "Whittleton Arch",
+    "category": "arch",
+    "latitude": 37.783147,
+    "longitude": -83.663806,
+    "notability": 4,
+    "note": "Broad arch on the Whittleton trail system south of Tunnel Ridge Road."
+  },
+  {
+    "id": "hidden-arch",
+    "name": "Hidden Arch",
+    "category": "arch",
+    "latitude": 37.788425,
+    "longitude": -83.643805,
+    "notability": 4,
+    "note": "Arch reached from the Koomer Ridge / Hidden Arch spur. The opening is easy to miss from above."
+  },
+  {
+    "id": "silvermine-arch",
+    "name": "Silvermine Arch",
+    "category": "arch",
+    "latitude": 37.786864,
+    "longitude": -83.624178,
+    "notability": 3,
+    "note": "Arch near Silvermine Falls on the Koomer Ridge trail network."
+  },
+  {
+    "id": "raven-rock",
+    "name": "Raven Rock",
+    "category": "overlook",
+    "latitude": 37.837313,
+    "longitude": -83.666028,
+    "notability": 4,
+    "note": "Cliff overlook on Auxier Ridge with a long view down the gorge."
+  }
+]

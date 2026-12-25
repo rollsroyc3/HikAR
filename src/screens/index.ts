@@ -1,1 +1,1 @@
-export { default as HikARScreen } from './HikARScreen';
+export { HikARScreen } from './HikARScreen';

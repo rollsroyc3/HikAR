@@ -32,11 +32,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>HikAR needs camera access for augmented reality features to show hiking markers and points of interest</string>
-	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>HikAR needs your location to show nearby hiking trails and points of interest</string>
+	<string>HikAR uses the camera as a live viewfinder for trail and landmark labels.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>HikAR needs your location to show nearby hiking trails and points of interest</string>
+	<string>HikAR uses your location to place nearby arches, overlooks, and trailheads.</string>
+	<key>NSMotionUsageDescription</key>
+	<string>HikAR uses motion sensors to keep compass labels aligned with the landscape.</string>
 	<key>RCTNewArchEnabled</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>
@@ -44,13 +44,10 @@
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
-		<string>arkit</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
-		<string>UIInterfaceOrientationLandscapeLeft</string>
-		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<false/>

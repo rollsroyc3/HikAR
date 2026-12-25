@@ -1,28 +1,36 @@
 {
   "name": "HikAR",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "private": true,
   "scripts": {
     "android": "react-native run-android",
     "ios": "react-native run-ios",
     "lint": "eslint .",
     "start": "react-native start",
-    "test": "jest"
+    "test": "jest",
+    "typecheck": "tsc --noEmit",
+    "generate:dem": "node scripts/generate-rrg-dem.mjs",
+    "generate:aurora-dem": "node scripts/generate-aurora-dem.mjs",
+    "generate:brand": "python3 scripts/generate-brand-assets.py"
   },
   "dependencies": {
+    "@maplibre/maplibre-react-native": "^11.5.2",
+    "@react-native-async-storage/async-storage": "^2.2.0",
+    "@react-native-clipboard/clipboard": "^1.16.3",
     "@react-native-community/geolocation": "^3.4.0",
     "@react-native-community/slider": "^5.1.2",
-    "@react-native/new-app-screen": "0.81.1",
-    "@reactvision/react-viro": "^2.52.1",
+    "@types/geojson": "^7946.0.16",
     "expo": "~54.0.0",
-    "expo-location": "~19.0.8",
     "expo-modules-core": "^3.0.29",
     "expo-sensors": "~15.0.8",
     "react": "19.1.0",
     "react-native": "0.81.1",
     "react-native-gesture-handler": "^2.30.0",
+    "react-native-nitro-image": "^0.15.2",
+    "react-native-nitro-modules": "^0.37.2",
     "react-native-safe-area-context": "^5.5.2",
-    "react-native-sensors": "^7.3.6"
+    "react-native-svg": "^15.15.1",
+    "react-native-vision-camera": "^5.2.5"
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",

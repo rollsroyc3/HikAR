@@ -1,0 +1,24 @@
+{
+  "id": "aurora-in-test",
+  "name": "Aurora, Indiana",
+  "region": "Dearborn County / Ohio River valley",
+  "version": "1.0.0",
+  "boundingBox": {
+    "west": -85.05,
+    "south": 38.95,
+    "east": -84.78,
+    "north": 39.18
+  },
+  "center": {
+    "latitude": 39.057,
+    "longitude": -84.901
+  },
+  "magneticDeclinationDeg": -5.8,
+  "defaultMaxDistanceMeters": 24140,
+  "isDevPack": true,
+  "map": {
+    "minZoom": 11,
+    "maxZoom": 16,
+    "defaultZoom": 13.2
+  }
+}
