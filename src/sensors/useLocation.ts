@@ -16,9 +16,10 @@ export const MOCK_FIX: UserFix = {
 
 interface UseLocationOptions {
   mockLocation: boolean;
+  enabled?: boolean;
 }
 
-export function useLocation({ mockLocation }: UseLocationOptions) {
+export function useLocation({ mockLocation, enabled = true }: UseLocationOptions) {
   const [fix, setFix] = useState<UserFix | null>(mockLocation ? MOCK_FIX : null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(!mockLocation);
@@ -59,6 +60,10 @@ export function useLocation({ mockLocation }: UseLocationOptions) {
   }, []);
 
   useEffect(() => {
+    if (!enabled) {
+      setLoading(false);
+      return;
+    }
     if (mockLocation) {
       setFix({ ...MOCK_FIX, timestamp: Date.now() });
       setError(null);
@@ -96,7 +101,7 @@ export function useLocation({ mockLocation }: UseLocationOptions) {
         watchId.current = null;
       }
     };
-  }, [mockLocation, requestPermission, applyPosition, applyError]);
+  }, [enabled, mockLocation, requestPermission, applyPosition, applyError]);
 
   return { fix, error, loading };
 }

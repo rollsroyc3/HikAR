@@ -18,6 +18,7 @@ export interface AppSettings {
   packSelection: 'auto' | string;
   hideBehindRidge: boolean;
   mapMode: MapMode;
+  hasCompletedOnboarding: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -31,6 +32,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   packSelection: 'auto',
   hideBehindRidge: true,
   mapMode: 'offline-topo',
+  hasCompletedOnboarding: false,
 };
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -51,6 +53,12 @@ export async function loadSettings(): Promise<AppSettings> {
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
       packSelection: parsed.packSelection ?? 'auto',
       mapMode: isMapMode(parsed.mapMode) ? parsed.mapMode : DEFAULT_SETTINGS.mapMode,
+      // Installs that already saved settings before onboarding existed should
+      // not be blocked; fresh installs have no saved blob and stay false.
+      hasCompletedOnboarding:
+        typeof parsed.hasCompletedOnboarding === 'boolean'
+          ? parsed.hasCompletedOnboarding
+          : true,
     };
   } catch {
     return DEFAULT_SETTINGS;

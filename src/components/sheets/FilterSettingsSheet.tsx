@@ -43,6 +43,7 @@ interface FilterSettingsSheetProps {
   onClose: () => void;
   onSelectPoi: (poi: PointOfInterest) => void;
   onOpenAlign: () => void;
+  onOpenIntro: () => void;
 }
 
 export function FilterSettingsSheet({
@@ -57,6 +58,7 @@ export function FilterSettingsSheet({
   onClose,
   onSelectPoi,
   onOpenAlign,
+  onOpenIntro,
 }: FilterSettingsSheetProps) {
   const insets = useSafeAreaInsets();
 
@@ -151,6 +153,10 @@ export function FilterSettingsSheet({
 
         <Pressable style={styles.alignButton} onPress={onOpenAlign}>
           <Text style={styles.alignText}>Tap to Align compass</Text>
+        </Pressable>
+
+        <Pressable style={styles.alignButton} onPress={onOpenIntro}>
+          <Text style={styles.alignText}>How HikAR works</Text>
         </Pressable>
 
         <Text style={styles.section}>Nearby</Text>

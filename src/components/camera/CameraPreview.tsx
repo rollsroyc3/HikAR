@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Camera, useCameraPermission } from 'react-native-vision-camera';
 
@@ -7,13 +7,7 @@ interface CameraPreviewProps {
 }
 
 export function CameraPreview({ active }: CameraPreviewProps) {
-  const { hasPermission, requestPermission } = useCameraPermission();
-
-  useEffect(() => {
-    if (!hasPermission) {
-      requestPermission();
-    }
-  }, [hasPermission, requestPermission]);
+  const { hasPermission } = useCameraPermission();
 
   if (!hasPermission) {
     return (

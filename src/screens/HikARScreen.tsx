@@ -39,6 +39,11 @@ import { ClusterSheet } from '../components/sheets/ClusterSheet';
 import { TapToAlign } from '../components/ar/TapToAlign';
 import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
 import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
+import { OnboardingScreen } from '../components/onboarding/OnboardingScreen';
+import {
+  hasBothHikarPermissions,
+  requestHikarPermissions,
+} from '../sensors/permissions';
 import { OfflineTopoMap } from '../components/map/OfflineTopoMap';
 
 const HORIZONTAL_FOV = 66;
@@ -47,6 +52,8 @@ export function HikARScreen() {
   const insets = useSafeAreaInsets();
   const [pack, setPack] = useState(() => packManager.loadDefault());
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
   const [alignOffset, setAlignOffset] = useState(0);
   const [carPin, setCarPin] = useState<CarPin | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
@@ -58,7 +65,10 @@ export function HikARScreen() {
   const [size, setSize] = useState({ width: 390, height: 844 });
 
   useEffect(() => {
-    loadSettings().then(setSettings);
+    loadSettings().then((loaded) => {
+      setSettings(loaded);
+      setSettingsReady(true);
+    });
     loadAlignOffset().then(setAlignOffset);
     loadCarPin().then(setCarPin);
   }, []);
@@ -68,8 +78,10 @@ export function HikARScreen() {
     saveSettings(next).catch(() => undefined);
   };
 
+  const liveReady = settingsReady && settings.hasCompletedOnboarding && !introOpen;
   const { fix, error, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,
+    enabled: liveReady,
   });
 
   useEffect(() => {
@@ -209,6 +221,35 @@ export function HikARScreen() {
       openPoi(rebuilt);
     }
   };
+
+  const finishIntro = async () => {
+    const revisit = settings.hasCompletedOnboarding;
+    const alreadyGranted = revisit ? await hasBothHikarPermissions() : false;
+    if (!alreadyGranted) {
+      await requestHikarPermissions();
+    }
+    if (!settings.hasCompletedOnboarding) {
+      persistSettings({ ...settings, hasCompletedOnboarding: true });
+    }
+    setIntroOpen(false);
+  };
+
+  if (!settingsReady) {
+    return <View style={styles.root} />;
+  }
+
+  if (!settings.hasCompletedOnboarding || introOpen) {
+    return (
+      <View style={styles.root}>
+        <OnboardingScreen
+          fromSettings={settings.hasCompletedOnboarding}
+          onContinue={() => {
+            finishIntro().catch(() => undefined);
+          }}
+        />
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root} onLayout={onLayout}>
@@ -387,6 +428,10 @@ export function HikARScreen() {
         onOpenAlign={() => {
           setSettingsOpen(false);
           setAlignOpen(true);
+        }}
+        onOpenIntro={() => {
+          setSettingsOpen(false);
+          setIntroOpen(true);
         }}
       />
 

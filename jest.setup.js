@@ -32,6 +32,10 @@ jest.mock('react-native-vision-camera', () => {
   const { View } = require('react-native');
   return {
     Camera: (props) => React.createElement(View, props),
+    VisionCamera: {
+      cameraPermissionStatus: 'authorized',
+      requestCameraPermission: jest.fn(async () => true),
+    },
     useCameraPermission: () => ({
       hasPermission: true,
       requestPermission: jest.fn(async () => true),
