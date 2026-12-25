@@ -257,6 +257,27 @@ describe('marker decluttering', () => {
     expect(declutterMarkers(items, { hideBehindRidge: true })).toHaveLength(1);
     expect(declutterMarkers(items, { hideBehindRidge: false }).some((m) => m.kind === 'dot')).toBe(true);
   });
+
+  it('keeps 28px behind-ridge chips from overlapping', () => {
+    const items = [
+      fakeProjected('ridge-a', 180, 320, { visible: false }),
+      fakeProjected('ridge-b', 186, 324, { visible: false }),
+      fakeProjected('ridge-c', 174, 318, { visible: false }),
+    ];
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const chips = laidOut.filter((marker) => marker.kind === 'dot');
+    expect(chips).toHaveLength(3);
+    for (const chip of chips) {
+      const box = markerBox(chip);
+      expect(box.right - box.left).toBe(28);
+      expect(box.bottom - box.top).toBe(28);
+    }
+    for (let i = 0; i < chips.length; i++) {
+      for (let j = i + 1; j < chips.length; j++) {
+        expect(boxesIntersect(markerBox(chips[i]), markerBox(chips[j]))).toBe(false);
+      }
+    }
+  });
 });
 
 describe('adaptive smoothing', () => {

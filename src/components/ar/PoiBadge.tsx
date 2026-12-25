@@ -26,7 +26,8 @@ export function PoiBadge({
     return null;
   }
 
-  if (layout.kind === 'dot' || !item.visible) {
+  if ((layout.kind === 'dot' || !item.visible) && !selected) {
+    const behindRidge = !item.visible;
     return (
       <>
         {layout.showLeader && (
@@ -44,23 +45,29 @@ export function PoiBadge({
         )}
         <Pressable
           onPress={() => onPress(item)}
-          hitSlop={10}
+          hitSlop={8}
           style={[
-            styles.dotWrap,
+            styles.chipWrap,
             {
               left: layout.x - 14,
               top: layout.y - 14,
-              opacity: dimmed ? 0.38 : 1,
+              opacity: dimmed ? 0.32 : behindRidge ? 0.6 : 0.82,
             },
           ]}
         >
           <View
             style={[
-              styles.dot,
-              { backgroundColor: CATEGORY_COLORS[item.poi.category] },
-              selected && styles.dotSelected,
+              styles.chip,
+              behindRidge && styles.chipBehind,
+              {
+                borderColor: behindRidge
+                  ? 'rgba(255,255,255,0.45)'
+                  : CATEGORY_COLORS[item.poi.category],
+              },
             ]}
-          />
+          >
+            <CategoryIcon category={item.poi.category} size={14} />
+          </View>
         </Pressable>
       </>
     );
@@ -154,26 +161,25 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 1,
   },
-  dotWrap: {
+  chipWrap: {
     position: 'absolute',
     width: 28,
     height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    opacity: 0.7,
+  chip: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(10,12,10,0.78)',
+    borderWidth: 1,
   },
-  dotSelected: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    opacity: 1,
-    borderWidth: 2,
-    borderColor: '#F0B429',
+  chipBehind: {
+    borderStyle: 'dashed',
+    backgroundColor: 'rgba(10,12,10,0.62)',
   },
   anchor: {
     position: 'absolute',

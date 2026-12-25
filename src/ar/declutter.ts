@@ -4,6 +4,8 @@ export const LABEL_WIDTH = 168;
 export const LABEL_HEIGHT = 40;
 export const LABEL_GAP = 8;
 export const DOT_HIT = 28;
+export const CHIP_SIZE = 28;
+export const CHIP_GAP = 6;
 export const MAX_LABELS_PER_CLUSTER = 2;
 export const CLUSTER_RADIUS_PX = 54;
 
@@ -63,6 +65,19 @@ export function markerBox(marker: LaidOutMarker): MarkerBox {
 
 export function boxesIntersect(a: MarkerBox, b: MarkerBox): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function clampChipCenter(
+  x: number,
+  y: number,
+  screenWidth: number,
+  screenHeight: number,
+): { x: number; y: number } {
+  const half = CHIP_SIZE / 2;
+  return {
+    x: Math.min(screenWidth - half - 8, Math.max(half + 8, x)),
+    y: Math.min(screenHeight - half - 8, Math.max(half + 56, y)),
+  };
 }
 
 function clampLabelCenter(
@@ -180,15 +195,16 @@ function layoutCluster(
 
   if (collapsed.length === 1) {
     const item = collapsed[0];
+    const clamped = clampChipCenter(item.x, item.y, screenWidth, screenHeight);
     laidOut.push({
       id: item.poi.id,
       kind: 'dot',
       item,
       anchorX: item.x,
       anchorY: item.y,
-      x: item.x,
-      y: item.y,
-      showLeader: false,
+      x: clamped.x,
+      y: clamped.y,
+      showLeader: Math.abs(clamped.x - item.x) > 1,
     });
   } else if (collapsed.length > 1) {
     const cx =
@@ -253,21 +269,77 @@ export function declutterMarkers(
     (cluster) => layoutCluster(cluster, { ...options, screenWidth, screenHeight }),
   );
 
-  for (const item of dots) {
-    const clamped = clampLabelCenter(item.x, item.y, screenWidth, screenHeight);
-    laidOut.push({
+  const chipClusters = clusterChips(dots, screenWidth, screenHeight);
+  for (const cluster of chipClusters) {
+    laidOut.push(...layoutChipCluster(cluster, screenWidth, screenHeight));
+  }
+
+  return resolveRemainingOverlaps(laidOut, screenWidth, screenHeight);
+}
+
+function clusterChips(
+  items: ProjectedPoi[],
+  screenWidth: number,
+  screenHeight: number,
+): ProjectedPoi[][] {
+  const remaining = [...items];
+  const clusters: ProjectedPoi[][] = [];
+
+  while (remaining.length > 0) {
+    const seed = remaining.shift()!;
+    const cluster = [seed];
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (let i = remaining.length - 1; i >= 0; i--) {
+        const candidate = remaining[i];
+        const hits = cluster.some((member) => {
+          const a = clampChipCenter(member.x, member.y, screenWidth, screenHeight);
+          const b = clampChipCenter(
+            candidate.x,
+            candidate.y,
+            screenWidth,
+            screenHeight,
+          );
+          return Math.hypot(a.x - b.x, a.y - b.y) < CHIP_SIZE + CHIP_GAP;
+        });
+        if (hits) {
+          cluster.push(candidate);
+          remaining.splice(i, 1);
+          grew = true;
+        }
+      }
+    }
+    clusters.push(cluster);
+  }
+
+  return clusters;
+}
+
+function layoutChipCluster(
+  cluster: ProjectedPoi[],
+  screenWidth: number,
+  screenHeight: number,
+): LaidOutMarker[] {
+  return cluster.map((item, index) => {
+    const stagger = index * (CHIP_SIZE + CHIP_GAP);
+    const clamped = clampChipCenter(
+      item.x,
+      item.y + stagger,
+      screenWidth,
+      screenHeight,
+    );
+    return {
       id: item.poi.id,
-      kind: 'dot',
+      kind: 'dot' as const,
       item,
       anchorX: item.x,
       anchorY: item.y,
       x: clamped.x,
       y: clamped.y,
-      showLeader: false,
-    });
-  }
-
-  return resolveRemainingOverlaps(laidOut, screenWidth, screenHeight);
+      showLeader: stagger > 0 || Math.abs(clamped.x - item.x) > 1,
+    };
+  });
 }
 
 function resolveRemainingOverlaps(
@@ -282,9 +354,11 @@ function resolveRemainingOverlaps(
         continue;
       }
       const lower = resolved[j];
-      const next = clampLabelCenter(
+      const gap = lower.kind === 'dot' ? CHIP_SIZE + CHIP_GAP : LABEL_HEIGHT + LABEL_GAP;
+      const clampFn = lower.kind === 'dot' ? clampChipCenter : clampLabelCenter;
+      const next = clampFn(
         lower.x,
-        resolved[i].y + LABEL_HEIGHT + LABEL_GAP,
+        resolved[i].y + gap,
         screenWidth,
         screenHeight,
       );
