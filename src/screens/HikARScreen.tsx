@@ -41,6 +41,7 @@ import { ClusterSheet } from '../components/sheets/ClusterSheet';
 import { TapToAlign } from '../components/ar/TapToAlign';
 import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
 import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
+import { EyeIcon } from '../components/icons/EyeIcon';
 import { OnboardingScreen } from '../components/onboarding/OnboardingScreen';
 import { useOfflineMaps } from '../services/useOfflineMaps';
 import {
@@ -452,6 +453,7 @@ export function HikARScreen() {
             <Pressable
               style={[
                 styles.chromeButton,
+                styles.visibilityButton,
                 settings.hideBehindRidge && styles.chromeButtonOn,
               ]}
               onPress={() =>
@@ -461,8 +463,17 @@ export function HikARScreen() {
                 })
               }
             >
-              <Text style={styles.chromeText}>
-                {settings.hideBehindRidge ? 'LOS only' : 'All ridges'}
+              <EyeIcon
+                size={14}
+                color={settings.hideBehindRidge ? '#F0B429' : '#fff'}
+              />
+              <Text
+                style={[
+                  styles.chromeText,
+                  settings.hideBehindRidge && styles.chromeTextOn,
+                ]}
+              >
+                {settings.hideBehindRidge ? 'In sight' : 'All nearby'}
               </Text>
             </Pressable>
           )}
@@ -630,6 +641,14 @@ const styles = StyleSheet.create({
   chromeText: {
     color: '#fff',
     fontWeight: '700',
+  },
+  chromeTextOn: {
+    color: '#F0B429',
+  },
+  visibilityButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   debug: {
     position: 'absolute',

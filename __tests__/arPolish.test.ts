@@ -43,7 +43,7 @@ function projected(
   };
 }
 
-describe('LOS only default', () => {
+describe('In sight default', () => {
   beforeEach(async () => {
     await AsyncStorage.clear();
   });

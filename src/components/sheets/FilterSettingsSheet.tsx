@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Pressable,
@@ -6,9 +6,11 @@ import {
   StyleSheet,
   Switch,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useAnimatedBottomSheet } from '../../gestures/useAnimatedBottomSheet';
+import { SHEET_BACKDROP_OPACITY } from '../../gestures/sheetMotion';
 import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
@@ -20,15 +22,18 @@ import {
   ParkPack,
   PoiCategory,
   PointOfInterest,
-  UnitsSystem,
 } from '../../types';
-import { formatDistance } from '../../geo/units';
+import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { resolveElevation, usesRidgeElevation } from '../../geo/dem';
+import { checkLineOfSight } from '../../geo/los';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { AppSettings } from '../../storage/settings';
 import {
   countLandmarks,
   formatLandmarkRangeSummary,
 } from '../../ar/landmarkCounts';
+import { defaultEnabledCategories } from '../../ar/selectPois';
+import { filterNearbyByQuery } from '../../ar/nearbySearch';
 import { estimateOfflineTopo, formatCacheSize } from '../../map/offlineBounds';
 import { OfflineCacheRecord } from '../../services/offlineMaps';
 
@@ -66,6 +71,10 @@ interface FilterSettingsSheetProps {
   onOpenIntro: () => void;
 }
 
+type DrawerTab = 'filters' | 'nearby' | 'settings';
+
+const DISTANCE_PRESETS = [1609, 4828, 12875, 24140];
+
 export function FilterSettingsSheet({
   visible,
   settings,
@@ -93,12 +102,16 @@ export function FilterSettingsSheet({
   const sheet = useAnimatedBottomSheet({
     visible,
     onClose,
-    swipeEnabled: false,
   });
+  const [tab, setTab] = useState<DrawerTab>('filters');
+  const [query, setQuery] = useState('');
 
-  if (!sheet.mounted) {
-    return null;
-  }
+  useEffect(() => {
+    if (visible) {
+      setTab('filters');
+      setQuery('');
+    }
+  }, [visible]);
 
   const enabled = new Set(settings.enabledCategories);
   const counts = countLandmarks({
@@ -111,6 +124,31 @@ export function FilterSettingsSheet({
     hideBehindRidge: settings.hideBehindRidge,
   });
 
+  const nearbyRows = useMemo(() => {
+    return nearby.map((poi) => {
+      const elevationMeters = resolveElevation(
+        dem,
+        poi,
+        poi.elevationMeters,
+        usesRidgeElevation(poi.category),
+      );
+      const behindRidge =
+        user != null &&
+        !checkLineOfSight(dem, user, userElevationM, poi, elevationMeters).visible;
+      return {
+        ...poi,
+        elevationDeltaMeters: elevationMeters - userElevationM,
+        behindRidge,
+      };
+    });
+  }, [nearby, dem, user, userElevationM]);
+
+  const visibleNearby = filterNearbyByQuery(nearbyRows, query);
+
+  if (!sheet.mounted) {
+    return null;
+  }
+
   const toggleCategory = (category: PoiCategory) => {
     const next = new Set(enabled);
     if (next.has(category)) {
@@ -122,285 +160,460 @@ export function FilterSettingsSheet({
   };
 
   return (
-    <Animated.View
-      style={[
-        styles.sheet,
-        {
-          paddingTop: Math.max(insets.top, 24) + 12,
-          transform: [{ translateY: sheet.translateY }],
-        },
-      ]}
-    >
-      <View style={styles.header}>
-        <Text style={styles.title}>Filters & Settings</Text>
-        <Pressable onPress={sheet.requestClose}>
-          <Text style={styles.close}>Done</Text>
-        </Pressable>
-      </View>
-      <ScrollView
-        contentContainerStyle={[
-          styles.content,
-          { paddingBottom: bottomOverlayPadding(insets.bottom, 24) },
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Animated.View
+        style={[
+          styles.backdrop,
+          {
+            opacity: sheet.backdropOpacity.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, SHEET_BACKDROP_OPACITY],
+            }),
+          },
         ]}
       >
-        <Text style={styles.section}>Categories</Text>
-        <View style={styles.chips}>
-          {ALL_CATEGORIES.map((category) => {
-            const on = enabled.has(category);
-            return (
+        <Pressable style={StyleSheet.absoluteFill} onPress={sheet.requestClose} />
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.sheet,
+          {
+            paddingBottom: bottomOverlayPadding(insets.bottom, 16),
+            transform: [{ translateY: sheet.translateY }],
+          },
+        ]}
+      >
+        <View {...sheet.panHandlers} collapsable={false}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <View style={styles.tabs}>
+              {(
+                [
+                  ['filters', 'Filters'],
+                  ['nearby', `Nearby (${nearby.length})`],
+                  ['settings', 'Settings'],
+                ] as Array<[DrawerTab, string]>
+              ).map(([id, label]) => {
+                const active = tab === id;
+                return (
+                  <Pressable
+                    key={id}
+                    onPress={() => setTab(id)}
+                    style={[styles.tab, active && styles.tabOn]}
+                  >
+                    <Text style={[styles.tabText, active && styles.tabTextOn]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <Pressable onPress={sheet.requestClose}>
+              <Text style={styles.close}>Done</Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {tab === 'filters' && (
+          <ScrollView
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Text style={styles.section}>Visibility</Text>
+            <View style={styles.segment}>
               <Pressable
-                key={category}
-                onPress={() => toggleCategory(category)}
-                style={[styles.chip, on && styles.chipOn]}
+                style={[styles.segmentOption, settings.hideBehindRidge && styles.segmentOn]}
+                onPress={() => onChange({ ...settings, hideBehindRidge: true })}
               >
-                <CategoryIcon category={category} size={14} />
-                <Text style={styles.chipText} numberOfLines={1}>
-                  {CATEGORY_LABELS[category]}
-                </Text>
                 <Text
                   style={[
-                    styles.chipCount,
-                    counts.categoryCounts[category] === 0 && styles.chipCountEmpty,
+                    styles.segmentText,
+                    settings.hideBehindRidge && styles.segmentTextOn,
                   ]}
                 >
-                  {counts.categoryCounts[category]}
+                  In sight only
                 </Text>
               </Pressable>
-            );
-          })}
-        </View>
-
-        <Text style={styles.section}>
-          Max distance · {formatDistance(settings.maxDistanceMeters, settings.units)}
-        </Text>
-        <Slider
-          minimumValue={800}
-          maximumValue={24140}
-          value={settings.maxDistanceMeters}
-          onValueChange={(value) =>
-            onChange({ ...settings, maxDistanceMeters: Math.round(value) })
-          }
-          minimumTrackTintColor="#F0B429"
-          maximumTrackTintColor="rgba(255,255,255,0.2)"
-        />
-        <Text style={styles.countSummary}>
-          {formatLandmarkRangeSummary(
-            counts,
-            formatDistance(settings.maxDistanceMeters, settings.units),
-            user != null,
-          )}
-        </Text>
-
-        <View style={styles.row}>
-          <Text style={styles.rowLabel}>Units</Text>
-          <Pressable
-            onPress={() =>
-              onChange({
-                ...settings,
-                units: settings.units === 'imperial' ? 'metric' : 'imperial',
-              })
-            }
-            style={styles.unitToggle}
-          >
-            <Text style={styles.unitText}>
-              {settings.units === 'imperial' ? 'mi / ft' : 'km / m'}
+              <Pressable
+                style={[styles.segmentOption, !settings.hideBehindRidge && styles.segmentOn]}
+                onPress={() => onChange({ ...settings, hideBehindRidge: false })}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    !settings.hideBehindRidge && styles.segmentTextOn,
+                  ]}
+                >
+                  Include behind ridges
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={styles.caption}>
+              {settings.hideBehindRidge
+                ? 'Shows landmarks with a clear view from where you stand.'
+                : 'Also shows landmarks hidden by ridges, with dashed markers.'}
             </Text>
-          </Pressable>
-        </View>
 
-        <View style={styles.row}>
-          <View>
-            <Text style={styles.rowLabel}>Hide behind-ridge</Text>
-            <Text style={styles.hint}>Show only landmarks with a clear line of sight</Text>
-          </View>
-          <Switch
-            value={settings.hideBehindRidge}
-            onValueChange={(hideBehindRidge) => onChange({ ...settings, hideBehindRidge })}
-          />
-        </View>
-
-        <Pressable style={styles.alignButton} onPress={onOpenAlign}>
-          <Text style={styles.alignText}>Tap to Align compass</Text>
-        </Pressable>
-
-        <Pressable style={styles.alignButton} onPress={onOpenIntro}>
-          <Text style={styles.alignText}>How HikAR works</Text>
-        </Pressable>
-
-        <Text style={styles.section}>Nearby</Text>
-        {nearby.slice(0, 18).map((poi) => (
-          <Pressable
-            key={poi.id}
-            style={styles.nearbyRow}
-            onPress={() => onSelectPoi(poi)}
-          >
-            <CategoryIcon category={poi.category} size={14} />
-            <Text style={styles.nearbyName}>{poi.name}</Text>
-            <Text style={styles.nearbyDist}>
-              {formatDistance(poi.distanceMeters, settings.units)}
+            <Text style={styles.section}>
+              Max distance · {formatDistance(settings.maxDistanceMeters, settings.units)}
             </Text>
-          </Pressable>
-        ))}
-
-        <Text style={styles.section}>Offline pack</Text>
-        <Text style={styles.packMeta}>
-          {packName} · v{packVersion} · bundled, works without cell service
-        </Text>
-        {offlinePacks.map((pack) => {
-          const estimate = estimateOfflineTopo(pack);
-          const record = offlineRecords[pack.manifest.id];
-          const phase = record?.phase ?? 'missing';
-          return (
-            <View key={pack.manifest.id} style={styles.offlineCard}>
-              <Text style={styles.rowLabel}>
-                {pack.manifest.name}
-                {pack.manifest.isDevPack ? ' · test' : ''}
-              </Text>
-              {phase === 'ready' ? (
-                <View style={styles.offlineRow}>
-                  <Text style={styles.offlineReady}>
-                    Offline topo ready · {formatCacheSize(record?.bytes ?? 0)}
-                  </Text>
-                  <Pressable onPress={() => onRemoveTopo(pack.manifest.id)}>
-                    <Text style={styles.offlineAction}>Remove</Text>
-                  </Pressable>
-                </View>
-              ) : phase === 'downloading' ? (
-                <View>
-                  <Text style={styles.hint}>
-                    Downloading… {record?.percentage ?? 0}%
-                  </Text>
-                  <View style={styles.progressTrack}>
-                    <View
-                      style={[
-                        styles.progressFill,
-                        { width: `${record?.percentage ?? 0}%` },
-                      ]}
-                    />
-                  </View>
-                  <Pressable onPress={() => onCancelTopo(pack.manifest.id)}>
-                    <Text style={styles.offlineAction}>Cancel</Text>
-                  </Pressable>
-                </View>
-              ) : (
-                <View>
-                  {phase === 'error' && (
-                    <Text style={styles.hint}>{record?.error ?? 'Download failed'}</Text>
-                  )}
+            <View style={styles.presetRow}>
+              {DISTANCE_PRESETS.map((meters) => {
+                const active = Math.abs(settings.maxDistanceMeters - meters) < 80;
+                return (
                   <Pressable
-                    style={styles.offlineButton}
-                    onPress={() => onDownloadTopo(pack)}
+                    key={meters}
+                    style={[styles.preset, active && styles.presetOn]}
+                    onPress={() => onChange({ ...settings, maxDistanceMeters: meters })}
                   >
-                    <Text style={styles.offlineButtonText}>
-                      {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'} · ~
-                      {estimate.estimatedMb} MB
+                    <Text style={[styles.presetText, active && styles.presetTextOn]}>
+                      {formatDistance(meters, settings.units)}
                     </Text>
                   </Pressable>
-                </View>
+                );
+              })}
+            </View>
+            <Slider
+              minimumValue={800}
+              maximumValue={24140}
+              value={settings.maxDistanceMeters}
+              onValueChange={(value) =>
+                onChange({ ...settings, maxDistanceMeters: Math.round(value) })
+              }
+              minimumTrackTintColor="#F0B429"
+              maximumTrackTintColor="rgba(255,255,255,0.2)"
+            />
+            <Text style={styles.countSummary}>
+              {formatLandmarkRangeSummary(
+                counts,
+                formatDistance(settings.maxDistanceMeters, settings.units),
+                user != null,
+              )}
+            </Text>
+
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionInline}>Categories</Text>
+              <View style={styles.sectionActions}>
+                <Pressable
+                  onPress={() =>
+                    onChange({ ...settings, enabledCategories: [...ALL_CATEGORIES] })
+                  }
+                >
+                  <Text style={styles.sectionAction}>All</Text>
+                </Pressable>
+                <Pressable
+                  onPress={() =>
+                    onChange({
+                      ...settings,
+                      enabledCategories: Array.from(defaultEnabledCategories(false)),
+                    })
+                  }
+                >
+                  <Text style={styles.sectionAction}>Reset</Text>
+                </Pressable>
+              </View>
+            </View>
+            <View style={styles.chips}>
+              {ALL_CATEGORIES.map((category) => {
+                const on = enabled.has(category);
+                return (
+                  <Pressable
+                    key={category}
+                    onPress={() => toggleCategory(category)}
+                    style={[styles.chip, on && styles.chipOn]}
+                  >
+                    <CategoryIcon category={category} size={14} />
+                    <Text style={styles.chipText} numberOfLines={1}>
+                      {CATEGORY_LABELS[category]}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.chipCount,
+                        counts.categoryCounts[category] === 0 && styles.chipCountEmpty,
+                      ]}
+                    >
+                      {counts.categoryCounts[category]}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </ScrollView>
+        )}
+
+        {tab === 'nearby' && (
+          <View style={styles.nearbyPane}>
+            <View style={styles.searchWrap}>
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Search landmarks…"
+                placeholderTextColor="rgba(255,255,255,0.38)"
+                style={styles.searchInput}
+              />
+              {query.length > 0 && (
+                <Pressable onPress={() => setQuery('')} style={styles.searchClear}>
+                  <Text style={styles.searchClearText}>×</Text>
+                </Pressable>
               )}
             </View>
-          );
-        })}
-
-        <View style={styles.row}>
-          <View>
-            <Text style={styles.rowLabel}>Developer tools</Text>
-            <Text style={styles.hint}>Mock GPS and debug overlay for indoor testing</Text>
+            <ScrollView contentContainerStyle={styles.content}>
+              {visibleNearby.length === 0 ? (
+                <Text style={styles.emptyNearby}>
+                  {user
+                    ? 'No matching landmarks in range.'
+                    : 'Waiting for a location fix to list nearby landmarks.'}
+                </Text>
+              ) : (
+                visibleNearby.map((poi) => (
+                  <Pressable
+                    key={poi.id}
+                    style={styles.nearbyRow}
+                    onPress={() => onSelectPoi(poi)}
+                  >
+                    <CategoryIcon category={poi.category} size={16} />
+                    <View style={styles.nearbyCopy}>
+                      <Text style={styles.nearbyName}>{poi.name}</Text>
+                      <Text style={styles.nearbyMeta}>
+                        {formatDistance(poi.distanceMeters, settings.units)}
+                        {' · '}
+                        {formatElevationDelta(poi.elevationDeltaMeters, settings.units)}
+                      </Text>
+                    </View>
+                    {poi.behindRidge && (
+                      <Text style={styles.behindTag}>Behind ridge</Text>
+                    )}
+                  </Pressable>
+                ))
+              )}
+            </ScrollView>
           </View>
-          <Switch
-            value={settings.developerMode}
-            onValueChange={(developerMode) =>
-              onChange({
-                ...settings,
-                developerMode,
-                mockLocation: developerMode ? settings.mockLocation : false,
-                showDebug: developerMode ? settings.showDebug : false,
-                showPackBounds: developerMode ? settings.showPackBounds : false,
-                enableDevPacks: developerMode ? settings.enableDevPacks : false,
-                packSelection: developerMode ? settings.packSelection : 'auto',
-              })
-            }
-          />
-        </View>
-        {settings.developerMode && (
-          <>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Mock location</Text>
-              <Switch
-                value={settings.mockLocation}
-                onValueChange={(mockLocation) => onChange({ ...settings, mockLocation })}
-              />
+        )}
+
+        {tab === 'settings' && (
+          <ScrollView contentContainerStyle={styles.content}>
+            <Text style={styles.section}>Park packs & offline maps</Text>
+            <Text style={styles.packMeta}>
+              {packName} · v{packVersion} · bundled, works without cell service
+            </Text>
+            {offlinePacks.map((pack) => {
+              const estimate = estimateOfflineTopo(pack);
+              const record = offlineRecords[pack.manifest.id];
+              const phase = record?.phase ?? 'missing';
+              return (
+                <View key={pack.manifest.id} style={styles.offlineCard}>
+                  <Text style={styles.rowLabel}>
+                    {pack.manifest.name}
+                    {pack.manifest.isDevPack ? ' · test' : ''}
+                  </Text>
+                  {phase === 'ready' ? (
+                    <View style={styles.offlineRow}>
+                      <Text style={styles.offlineReady}>
+                        Offline topo ready · {formatCacheSize(record?.bytes ?? 0)}
+                      </Text>
+                      <Pressable onPress={() => onRemoveTopo(pack.manifest.id)}>
+                        <Text style={styles.offlineAction}>Remove</Text>
+                      </Pressable>
+                    </View>
+                  ) : phase === 'downloading' ? (
+                    <View>
+                      <Text style={styles.hint}>
+                        Downloading… {record?.percentage ?? 0}%
+                      </Text>
+                      <View style={styles.progressTrack}>
+                        <View
+                          style={[
+                            styles.progressFill,
+                            { width: `${record?.percentage ?? 0}%` },
+                          ]}
+                        />
+                      </View>
+                      <Pressable onPress={() => onCancelTopo(pack.manifest.id)}>
+                        <Text style={styles.offlineAction}>Cancel</Text>
+                      </Pressable>
+                    </View>
+                  ) : (
+                    <View>
+                      {phase === 'error' && (
+                        <Text style={styles.hint}>{record?.error ?? 'Download failed'}</Text>
+                      )}
+                      <Pressable
+                        style={styles.offlineButton}
+                        onPress={() => onDownloadTopo(pack)}
+                      >
+                        <Text style={styles.offlineButtonText}>
+                          {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'} · ~
+                          {estimate.estimatedMb} MB
+                        </Text>
+                      </Pressable>
+                    </View>
+                  )}
+                </View>
+              );
+            })}
+
+            <Text style={styles.section}>Units</Text>
+            <View style={styles.segment}>
+              <Pressable
+                style={[styles.segmentOption, settings.units === 'imperial' && styles.segmentOn]}
+                onPress={() => onChange({ ...settings, units: 'imperial' })}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    settings.units === 'imperial' && styles.segmentTextOn,
+                  ]}
+                >
+                  Imperial (ft / mi)
+                </Text>
+              </Pressable>
+              <Pressable
+                style={[styles.segmentOption, settings.units === 'metric' && styles.segmentOn]}
+                onPress={() => onChange({ ...settings, units: 'metric' })}
+              >
+                <Text
+                  style={[
+                    styles.segmentText,
+                    settings.units === 'metric' && styles.segmentTextOn,
+                  ]}
+                >
+                  Metric (m / km)
+                </Text>
+              </Pressable>
             </View>
-            <View style={styles.row}>
-              <Text style={styles.rowLabel}>Debug overlay</Text>
-              <Switch
-                value={settings.showDebug}
-                onValueChange={(showDebug) => onChange({ ...settings, showDebug })}
-              />
-            </View>
+
+            <Text style={styles.section}>Tools</Text>
+            <Pressable style={styles.alignButton} onPress={onOpenAlign}>
+              <Text style={styles.alignText}>Tap to Align</Text>
+            </Pressable>
+            <Pressable style={styles.alignButton} onPress={onOpenIntro}>
+              <Text style={styles.alignText}>How HikAR works</Text>
+            </Pressable>
+
             <View style={styles.row}>
               <View>
-                <Text style={styles.rowLabel}>Show pack bounds</Text>
-                <Text style={styles.hint}>Outline the active pack and offline topo buffer on the map</Text>
+                <Text style={styles.rowLabel}>Developer tools</Text>
+                <Text style={styles.hint}>Mock GPS and debug overlay for indoor testing</Text>
               </View>
               <Switch
-                value={settings.showPackBounds}
-                onValueChange={(showPackBounds) => onChange({ ...settings, showPackBounds })}
-              />
-            </View>
-            <View style={styles.row}>
-              <View>
-                <Text style={styles.rowLabel}>Dev / test packs</Text>
-                <Text style={styles.hint}>Show Aurora, IN and auto-switch by GPS bounding box</Text>
-              </View>
-              <Switch
-                value={settings.enableDevPacks}
-                onValueChange={(enableDevPacks) =>
+                value={settings.developerMode}
+                onValueChange={(developerMode) =>
                   onChange({
                     ...settings,
-                    enableDevPacks,
-                    packSelection: enableDevPacks ? settings.packSelection : 'auto',
+                    developerMode,
+                    mockLocation: developerMode ? settings.mockLocation : false,
+                    showDebug: developerMode ? settings.showDebug : false,
+                    showPackBounds: developerMode ? settings.showPackBounds : false,
+                    enableDevPacks: developerMode ? settings.enableDevPacks : false,
+                    packSelection: developerMode ? settings.packSelection : 'auto',
                   })
                 }
               />
             </View>
-            {settings.enableDevPacks && (
-              <View style={styles.packChoices}>
-                <Pressable
-                  style={[styles.chip, settings.packSelection === 'auto' && styles.chipOn]}
-                  onPress={() => onChange({ ...settings, packSelection: 'auto' })}
-                >
-                  <Text style={styles.chipText}>Auto by GPS</Text>
-                </Pressable>
-                {availablePacks.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    style={[
-                      styles.chip,
-                      settings.packSelection === item.id && styles.chipOn,
-                    ]}
-                    onPress={() => onChange({ ...settings, packSelection: item.id })}
-                  >
-                    <Text style={styles.chipText}>
-                      {item.name}
-                      {item.isDevPack ? ' · test' : ''}
-                      {activePackId === item.id ? ' · active' : ''}
+            {settings.developerMode && (
+              <>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Mock location</Text>
+                  <Switch
+                    value={settings.mockLocation}
+                    onValueChange={(mockLocation) => onChange({ ...settings, mockLocation })}
+                  />
+                </View>
+                <View style={styles.row}>
+                  <Text style={styles.rowLabel}>Debug overlay</Text>
+                  <Switch
+                    value={settings.showDebug}
+                    onValueChange={(showDebug) => onChange({ ...settings, showDebug })}
+                  />
+                </View>
+                <View style={styles.row}>
+                  <View>
+                    <Text style={styles.rowLabel}>Show pack bounds</Text>
+                    <Text style={styles.hint}>
+                      Outline the active pack and offline topo buffer on the map
                     </Text>
-                  </Pressable>
-                ))}
-              </View>
+                  </View>
+                  <Switch
+                    value={settings.showPackBounds}
+                    onValueChange={(showPackBounds) =>
+                      onChange({ ...settings, showPackBounds })
+                    }
+                  />
+                </View>
+                <View style={styles.row}>
+                  <View>
+                    <Text style={styles.rowLabel}>Dev / test packs</Text>
+                    <Text style={styles.hint}>
+                      Show Aurora, IN and auto-switch by GPS bounding box
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.enableDevPacks}
+                    onValueChange={(enableDevPacks) =>
+                      onChange({
+                        ...settings,
+                        enableDevPacks,
+                        packSelection: enableDevPacks ? settings.packSelection : 'auto',
+                      })
+                    }
+                  />
+                </View>
+                {settings.enableDevPacks && (
+                  <View style={styles.packChoices}>
+                    <Pressable
+                      style={[styles.chip, settings.packSelection === 'auto' && styles.chipOn]}
+                      onPress={() => onChange({ ...settings, packSelection: 'auto' })}
+                    >
+                      <Text style={styles.chipText}>Auto by GPS</Text>
+                    </Pressable>
+                    {availablePacks.map((item) => (
+                      <Pressable
+                        key={item.id}
+                        style={[
+                          styles.chip,
+                          settings.packSelection === item.id && styles.chipOn,
+                        ]}
+                        onPress={() => onChange({ ...settings, packSelection: item.id })}
+                      >
+                        <Text style={styles.chipText}>
+                          {item.name}
+                          {item.isDevPack ? ' · test' : ''}
+                          {activePackId === item.id ? ' · active' : ''}
+                        </Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                )}
+              </>
             )}
-          </>
+          </ScrollView>
         )}
-      </ScrollView>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  sheet: {
+  overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(10,12,10,0.96)',
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
+  },
+  sheet: {
+    maxHeight: '88%',
+    backgroundColor: 'rgba(16, 20, 15, 0.96)',
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    paddingTop: 10,
+  },
+  handle: {
+    alignSelf: 'center',
+    width: 42,
+    height: 4,
+    borderRadius: 2,
+    backgroundColor: 'rgba(255,255,255,0.25)',
+    marginBottom: 12,
   },
   header: {
     paddingHorizontal: 18,
@@ -408,11 +621,32 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 10,
   },
-  title: {
-    color: '#fff',
-    fontSize: 20,
-    fontWeight: '800',
+  tabs: {
+    flex: 1,
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 999,
+    padding: 3,
+    gap: 2,
+  },
+  tab: {
+    flex: 1,
+    borderRadius: 999,
+    paddingVertical: 7,
+    alignItems: 'center',
+  },
+  tabOn: {
+    backgroundColor: '#F0B429',
+  },
+  tabText: {
+    color: 'rgba(255,255,255,0.72)',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  tabTextOn: {
+    color: '#1a1404',
   },
   close: {
     color: '#F0B429',
@@ -421,6 +655,11 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 18,
+    paddingBottom: 12,
+  },
+  nearbyPane: {
+    flexGrow: 1,
+    maxHeight: 520,
   },
   section: {
     color: 'rgba(255,255,255,0.55)',
@@ -429,6 +668,84 @@ const styles = StyleSheet.create({
     letterSpacing: 0.8,
     marginTop: 18,
     marginBottom: 10,
+  },
+  sectionHeader: {
+    marginTop: 18,
+    marginBottom: 10,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  sectionInline: {
+    color: 'rgba(255,255,255,0.55)',
+    textTransform: 'uppercase',
+    fontSize: 12,
+    letterSpacing: 0.8,
+  },
+  sectionActions: {
+    flexDirection: 'row',
+    gap: 14,
+  },
+  sectionAction: {
+    color: '#F0B429',
+    fontWeight: '700',
+    fontSize: 13,
+  },
+  segment: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderRadius: 12,
+    padding: 3,
+    gap: 3,
+  },
+  segmentOption: {
+    flex: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+  },
+  segmentOn: {
+    backgroundColor: 'rgba(240,180,41,0.22)',
+  },
+  segmentText: {
+    color: 'rgba(255,255,255,0.72)',
+    fontWeight: '700',
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  segmentTextOn: {
+    color: '#F0B429',
+  },
+  caption: {
+    marginTop: 8,
+    color: 'rgba(255,255,255,0.58)',
+    fontSize: 12,
+    lineHeight: 16,
+  },
+  presetRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 8,
+  },
+  preset: {
+    borderRadius: 999,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+  },
+  presetOn: {
+    backgroundColor: 'rgba(240,180,41,0.22)',
+  },
+  presetText: {
+    color: 'rgba(255,255,255,0.78)',
+    fontWeight: '700',
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  presetTextOn: {
+    color: '#F0B429',
   },
   chips: {
     flexDirection: 'row',
@@ -467,6 +784,34 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
+  searchWrap: {
+    marginHorizontal: 18,
+    marginBottom: 8,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+  },
+  searchInput: {
+    flex: 1,
+    color: '#fff',
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  searchClear: {
+    paddingHorizontal: 4,
+    paddingVertical: 4,
+  },
+  searchClearText: {
+    color: 'rgba(255,255,255,0.7)',
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  emptyNearby: {
+    color: 'rgba(255,255,255,0.6)',
+    marginTop: 12,
+  },
   row: {
     marginTop: 16,
     flexDirection: 'row',
@@ -485,18 +830,8 @@ const styles = StyleSheet.create({
     marginTop: 2,
     maxWidth: 240,
   },
-  unitToggle: {
-    backgroundColor: 'rgba(255,255,255,0.1)',
-    borderRadius: 10,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  unitText: {
-    color: '#fff',
-    fontWeight: '700',
-  },
   alignButton: {
-    marginTop: 16,
+    marginTop: 10,
     backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 12,
     paddingVertical: 12,
@@ -514,13 +849,29 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.08)',
   },
+  nearbyCopy: {
+    flex: 1,
+  },
   nearbyName: {
     color: '#fff',
-    flex: 1,
     fontWeight: '600',
   },
-  nearbyDist: {
+  nearbyMeta: {
     color: 'rgba(255,255,255,0.6)',
+    marginTop: 2,
+    fontSize: 12,
+    fontVariant: ['tabular-nums'],
+  },
+  behindTag: {
+    color: 'rgba(255,255,255,0.55)',
+    fontSize: 11,
+    fontWeight: '700',
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: 'rgba(255,255,255,0.28)',
+    borderRadius: 999,
+    paddingHorizontal: 7,
+    paddingVertical: 3,
   },
   packMeta: {
     color: 'rgba(255,255,255,0.75)',

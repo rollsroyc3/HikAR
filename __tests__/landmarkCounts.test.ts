@@ -73,7 +73,7 @@ describe('landmark filter counts', () => {
     expect(counts.inRangeCount).toBe(1);
   });
 
-  it('drops behind-ridge landmarks from the in-range count when LOS only is on', () => {
+  it('drops behind-ridge landmarks from the in-range count when In sight only is on', () => {
     const ridgeGrid: ElevationGrid = {
       id: 'ridge',
       source: 'fixture',

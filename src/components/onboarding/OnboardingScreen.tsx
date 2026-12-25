@@ -21,7 +21,7 @@ const ROWS = [
   {
     category: 'overlook' as const,
     title: 'Point & scan',
-    body: 'Pan around to see nearby landmarks on the horizon. HikAR starts in line-of-sight mode; toggle All ridges anytime.',
+    body: 'Pan around to see nearby landmarks on the horizon. HikAR starts with landmarks in sight; switch to All nearby anytime.',
   },
   {
     category: 'trailhead' as const,
