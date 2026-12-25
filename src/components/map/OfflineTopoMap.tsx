@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { bottomOverlayPadding, resolvedBottomInset } from '../../layout/safeArea';
+import { bottomOverlayPadding } from '../../layout/safeArea';
 import {
   Camera,
   type CameraRef,
@@ -77,7 +77,8 @@ export function OfflineTopoMap({
   onDownloadOfflineTopo,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
-  const bottomInset = resolvedBottomInset(insets.bottom);
+  const dockBottom = bottomOverlayPadding(insets.bottom, 16);
+  const cardBottom = dockBottom + 68;
   const cameraRef = useRef<CameraRef>(null);
   const ignoreMapPressUntil = useRef(0);
   const renderCachedTopo =
@@ -241,9 +242,7 @@ export function OfflineTopoMap({
       </Map>
 
       <View style={[styles.topBar, { top: Math.max(insets.top, 24) + 8 }]}>
-        <Pressable style={styles.back} onPress={onClose}>
-          <Text style={styles.backText}>AR Camera</Text>
-        </Pressable>
+        <View />
         <Pressable style={styles.carButton} onPress={onDropCar}>
           <Text style={styles.carButtonText}>{carPin ? 'Clear Car' : 'Drop Car'}</Text>
         </Pressable>
@@ -253,7 +252,7 @@ export function OfflineTopoMap({
         <Pressable
           style={[
             styles.downloadPill,
-            { bottom: bottomInset + (selectedPoi ? 168 : 84) },
+            { bottom: selectedPoi ? cardBottom + 68 : cardBottom },
           ]}
           onPress={onDownloadOfflineTopo}
         >
@@ -262,7 +261,7 @@ export function OfflineTopoMap({
       )}
 
       {selectedPoi && (
-        <View style={[styles.selectedCard, { bottom: bottomInset + 84 }]}>
+        <View style={[styles.selectedCard, { bottom: cardBottom }]}>
           <CategoryIcon category={selectedPoi.category} size={16} />
           <View style={styles.selectedCopy}>
             <Text style={styles.selectedName} numberOfLines={1}>
@@ -287,23 +286,29 @@ export function OfflineTopoMap({
         </View>
       )}
 
-      <View style={[styles.modeBar, { bottom: bottomInset + 36 }]}>
-        {MAP_MODES.map((mode) => {
-          const active = mapMode === mode.id;
-          return (
-            <Pressable
-              key={mode.id}
-              onPress={() => onMapModeChange(mode.id)}
-              style={[styles.modeChip, active && styles.modeChipOn]}
-            >
-              <Text style={[styles.modeText, active && styles.modeTextOn]}>
-                {mode.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View style={[styles.bottomDock, { bottom: dockBottom }]}>
+        <View style={styles.dockSpacer} />
+        <View style={styles.modeBar}>
+          {MAP_MODES.map((mode) => {
+            const active = mapMode === mode.id;
+            return (
+              <Pressable
+                key={mode.id}
+                onPress={() => onMapModeChange(mode.id)}
+                style={[styles.modeChip, active && styles.modeChipOn]}
+              >
+                <Text style={[styles.modeText, active && styles.modeTextOn]}>
+                  {mode.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Pressable style={styles.cameraButton} onPress={onClose}>
+          <Text style={styles.cameraButtonText}>Camera</Text>
+        </Pressable>
       </View>
-      <Text style={[styles.attrib, { bottom: bottomOverlayPadding(insets.bottom, 8) }]}>
+      <Text style={[styles.attrib, { bottom: dockBottom + 44 }]}>
         {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
       </Text>
     </View>
@@ -325,13 +330,26 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
   },
-  back: {
-    backgroundColor: 'rgba(10,12,10,0.78)',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+  bottomDock: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
-  backText: {
+  dockSpacer: {
+    width: 88,
+  },
+  cameraButton: {
+    backgroundColor: 'rgba(10,12,10,0.55)',
+    borderRadius: 999,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    minWidth: 88,
+    alignItems: 'center',
+  },
+  cameraButtonText: {
     color: '#fff',
     fontWeight: '700',
   },
@@ -444,8 +462,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   modeBar: {
-    position: 'absolute',
-    alignSelf: 'center',
     flexDirection: 'row',
     backgroundColor: 'rgba(10,12,10,0.78)',
     borderRadius: 999,
@@ -483,7 +499,9 @@ const styles = StyleSheet.create({
   },
   attrib: {
     position: 'absolute',
-    alignSelf: 'center',
+    left: 16,
+    right: 16,
+    textAlign: 'center',
     color: 'rgba(255,255,255,0.7)',
     fontSize: 11,
   },
