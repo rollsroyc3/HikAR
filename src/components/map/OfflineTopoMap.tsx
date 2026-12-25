@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import {
+  clearedMapCameraPadding,
+  selectedPoiCameraPadding,
+} from '../../map/mapSelectionCamera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   mapHudLayout,
@@ -79,8 +83,14 @@ export function OfflineTopoMap({
   onDownloadOfflineTopo,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
+  const { height: viewportHeight } = useWindowDimensions();
   const hud = mapHudLayout(insets);
+  const selectionPadding = useMemo(
+    () => selectedPoiCameraPadding(viewportHeight, insets.top, insets.bottom),
+    [viewportHeight, insets.top, insets.bottom],
+  );
   const cameraRef = useRef<CameraRef>(null);
+  const hadSelectionRef = useRef(false);
   const ignoreMapPressUntil = useRef(0);
   const mapCenterRef = useRef<[number, number]>([
     (focus ?? user ?? pack.manifest.center).longitude,
@@ -133,13 +143,24 @@ export function OfflineTopoMap({
 
   useEffect(() => {
     if (!selectedPoi) {
+      if (!hadSelectionRef.current) {
+        return;
+      }
+      hadSelectionRef.current = false;
+      cameraRef.current?.easeTo({
+        center: mapCenterRef.current,
+        padding: clearedMapCameraPadding(),
+        duration: 280,
+      });
       return;
     }
+    hadSelectionRef.current = true;
     cameraRef.current?.easeTo({
       center: [selectedPoi.longitude, selectedPoi.latitude],
+      padding: selectionPadding,
       duration: 450,
     });
-  }, [selectedPoi]);
+  }, [selectedPoi, selectionPadding]);
 
   useEffect(() => {
     if (!carPin) {
@@ -147,10 +168,14 @@ export function OfflineTopoMap({
     }
   }, [carPin]);
 
-  const moveCamera = (center: [number, number], extra?: { bearing?: number }) => {
+  const moveCamera = (
+    center: [number, number],
+    extra?: { bearing?: number; padding?: ReturnType<typeof clearedMapCameraPadding> },
+  ) => {
     cameraRef.current?.easeTo({
       center,
       duration: 380,
+      padding: extra?.padding ?? (selectedPoi ? selectionPadding : clearedMapCameraPadding()),
       ...extra,
     });
   };
@@ -162,7 +187,9 @@ export function OfflineTopoMap({
       return;
     }
     if (action === 'focus' && carPin) {
-      moveCamera([carPin.longitude, carPin.latitude]);
+      moveCamera([carPin.longitude, carPin.latitude], {
+        padding: clearedMapCameraPadding(),
+      });
       setFocusedOnCar(true);
       return;
     }
@@ -312,7 +339,9 @@ export function OfflineTopoMap({
               return;
             }
             setFocusedOnCar(false);
-            moveCamera([user.longitude, user.latitude]);
+            moveCamera([user.longitude, user.latitude], {
+              padding: clearedMapCameraPadding(),
+            });
           }}
         >
           <RecenterIcon color={user ? '#fff' : 'rgba(255,255,255,0.35)'} />
