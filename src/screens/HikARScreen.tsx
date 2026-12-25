@@ -505,6 +505,10 @@ export function HikARScreen() {
         visible={settingsOpen}
         settings={settings}
         nearby={nearby}
+        pois={pack.pois}
+        dem={pack.dem}
+        user={fix}
+        userElevationM={userElevation}
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}
         activePackId={pack.manifest.id}

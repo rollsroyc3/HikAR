@@ -13,6 +13,9 @@ import { bottomOverlayPadding } from '../../layout/safeArea';
 import {
   ALL_CATEGORIES,
   CATEGORY_LABELS,
+  ElevationGrid,
+  LatLon,
+  ParkPack,
   PoiCategory,
   PointOfInterest,
   UnitsSystem,
@@ -20,7 +23,10 @@ import {
 import { formatDistance } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { AppSettings } from '../../storage/settings';
-import { ParkPack } from '../../types';
+import {
+  countLandmarks,
+  formatLandmarkRangeSummary,
+} from '../../ar/landmarkCounts';
 import { estimateOfflineTopo, formatCacheSize } from '../../map/offlineBounds';
 import { OfflineCacheRecord } from '../../services/offlineMaps';
 
@@ -38,6 +44,10 @@ interface FilterSettingsSheetProps {
   visible: boolean;
   settings: AppSettings;
   nearby: NearbyItem[];
+  pois: PointOfInterest[];
+  dem: ElevationGrid;
+  user: LatLon | null;
+  userElevationM: number;
   packName: string;
   packVersion: string;
   activePackId: string;
@@ -58,6 +68,10 @@ export function FilterSettingsSheet({
   visible,
   settings,
   nearby,
+  pois,
+  dem,
+  user,
+  userElevationM,
   packName,
   packVersion,
   activePackId,
@@ -80,6 +94,15 @@ export function FilterSettingsSheet({
   }
 
   const enabled = new Set(settings.enabledCategories);
+  const counts = countLandmarks({
+    pois,
+    user,
+    userElevationM,
+    dem,
+    maxDistanceMeters: settings.maxDistanceMeters,
+    enabledCategories: enabled,
+    hideBehindRidge: settings.hideBehindRidge,
+  });
 
   const toggleCategory = (category: PoiCategory) => {
     const next = new Set(enabled);
@@ -116,7 +139,17 @@ export function FilterSettingsSheet({
                 style={[styles.chip, on && styles.chipOn]}
               >
                 <CategoryIcon category={category} size={14} />
-                <Text style={styles.chipText}>{CATEGORY_LABELS[category]}</Text>
+                <Text style={styles.chipText} numberOfLines={1}>
+                  {CATEGORY_LABELS[category]}
+                </Text>
+                <Text
+                  style={[
+                    styles.chipCount,
+                    counts.categoryCounts[category] === 0 && styles.chipCountEmpty,
+                  ]}
+                >
+                  {counts.categoryCounts[category]}
+                </Text>
               </Pressable>
             );
           })}
@@ -135,6 +168,13 @@ export function FilterSettingsSheet({
           minimumTrackTintColor="#F0B429"
           maximumTrackTintColor="rgba(255,255,255,0.2)"
         />
+        <Text style={styles.countSummary}>
+          {formatLandmarkRangeSummary(
+            counts,
+            formatDistance(settings.maxDistanceMeters, settings.units),
+            user != null,
+          )}
+        </Text>
 
         <View style={styles.row}>
           <Text style={styles.rowLabel}>Units</Text>
@@ -384,6 +424,22 @@ const styles = StyleSheet.create({
   chipText: {
     color: '#fff',
     fontWeight: '600',
+  },
+  chipCount: {
+    color: 'rgba(255,255,255,0.72)',
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
+    minWidth: 14,
+    textAlign: 'right',
+  },
+  chipCountEmpty: {
+    opacity: 0.4,
+  },
+  countSummary: {
+    marginTop: 8,
+    color: 'rgba(255,255,255,0.7)',
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   row: {
     marginTop: 16,
