@@ -1,28 +1,34 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text } from 'react-native';
 import { ProjectedPoi } from '../../types';
 import { CATEGORY_COLORS } from '../../types';
+import { clamp } from '../../geo/angles';
 
 interface EdgeIndicatorProps {
   item: ProjectedPoi;
+  screenWidth: number;
+  screenHeight: number;
   onPress: (item: ProjectedPoi) => void;
 }
 
-export function EdgeIndicator({ item, onPress }: EdgeIndicatorProps) {
+export function EdgeIndicator({
+  item,
+  screenWidth,
+  screenHeight,
+  onPress,
+}: EdgeIndicatorProps) {
+  const side = item.edgeSide ?? (item.signedDeltaDeg < 0 ? 'left' : 'right');
+  const top = clamp(item.y, 88, screenHeight - 120) - 16;
+  const left = side === 'left' ? 8 : screenWidth - 80;
+
   return (
     <Pressable
       onPress={() => onPress(item)}
-      style={[styles.wrap, { left: item.x - 16, top: item.y - 16 }]}
+      style={[styles.wrap, { left, top }]}
     >
-      <View
-        style={[
-          styles.arrow,
-          {
-            borderBottomColor: CATEGORY_COLORS[item.poi.category],
-            transform: [{ rotate: `${item.edgeAngleDeg}deg` }],
-          },
-        ]}
-      />
+      <Text style={[styles.arrow, { color: CATEGORY_COLORS[item.poi.category] }]}>
+        {side === 'left' ? '‹' : '›'}
+      </Text>
       <Text style={styles.label} numberOfLines={1}>
         {item.poi.name}
       </Text>
@@ -37,13 +43,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   arrow: {
-    width: 0,
-    height: 0,
-    borderLeftWidth: 7,
-    borderRightWidth: 7,
-    borderBottomWidth: 12,
-    borderLeftColor: 'transparent',
-    borderRightColor: 'transparent',
+    fontSize: 28,
+    lineHeight: 30,
+    fontWeight: '700',
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowRadius: 4,
   },
   label: {
     marginTop: 2,

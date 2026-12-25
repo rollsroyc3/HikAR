@@ -29,15 +29,40 @@ function dot(a: Vec3, b: Vec3): number {
 }
 
 /**
- * Expo accelerometer / magnetometer signs differ by platform.
- * Convert both into a common Android-style device frame:
+ * Convert a sensor vector into a common Android-style device frame:
  * +X right, +Y up the screen, +Z out of the screen toward the user.
+ *
+ * Magnetometer samples already use that frame on Android. iOS Core Motion
+ * uses the opposite sign, so those axes are flipped.
  */
 export function standardizeSensorVector(v: Vec3, os: typeof Platform.OS = Platform.OS): Vec3 {
   if (os === 'ios') {
     return { x: -v.x, y: -v.y, z: -v.z };
   }
   return v;
+}
+
+/**
+ * Expo DeviceMotion `accelerationIncludingGravity` is not the raw accelerometer.
+ * On Android, Expo publishes `accelerometer - 2 * gravity`, so a phone held
+ * upright reports about -Y even though the Android accelerometer reports +Y.
+ * iOS Core Motion gravity already points down. Negate both so "up" matches
+ * the Android-style frame used by the magnetometer fusion.
+ */
+export function standardizeDeviceMotionGravity(
+  v: Vec3,
+  _os: typeof Platform.OS = Platform.OS,
+): Vec3 {
+  return { x: -v.x, y: -v.y, z: -v.z };
+}
+
+/**
+ * Geographic heading is clockwise-positive. A right-handed yaw (`alpha`) is
+ * counter-clockwise-positive, so turning left increases alpha and must
+ * decrease compass heading.
+ */
+export function compassHeadingFromCounterClockwiseYaw(alphaRad: number): number {
+  return normalizeHeading((-alphaRad * 180) / Math.PI);
 }
 
 export interface FusedOrientation {
@@ -58,7 +83,7 @@ export function fuseUprightOrientation(
   magnetometer: Vec3,
   os: typeof Platform.OS = Platform.OS,
 ): FusedOrientation | null {
-  const acc = standardizeSensorVector(accelerometer, os);
+  const acc = standardizeDeviceMotionGravity(accelerometer, os);
   const mag = standardizeSensorVector(magnetometer, os);
 
   if (length(acc) < 0.2 || length(mag) < 1) {

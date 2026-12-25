@@ -1,11 +1,31 @@
 import { headingDelta } from './angles';
-import { clamp } from './angles';
+
+export type EdgeSide = 'left' | 'right';
 
 export interface ScreenProjection {
   x: number;
   y: number;
   onScreen: boolean;
+  signedDeltaDeg: number;
+  edgeSide: EdgeSide | null;
   edgeAngleDeg: number;
+}
+
+/**
+ * A POI left of heading leaves the left edge; a POI right of heading leaves
+ * the right edge. `signedDeltaDeg` is `headingDelta(cameraHeading, bearing)`.
+ */
+export function edgeSideForDelta(
+  signedDeltaDeg: number,
+  halfHorizontalFovDeg: number,
+): EdgeSide | null {
+  if (signedDeltaDeg < -halfHorizontalFovDeg) {
+    return 'left';
+  }
+  if (signedDeltaDeg > halfHorizontalFovDeg) {
+    return 'right';
+  }
+  return null;
 }
 
 export interface CameraIntrinsics {
@@ -50,29 +70,17 @@ export function projectToScreen(
   const y =
     camera.height / 2 - (dPitch / (camera.verticalFovDeg / 2)) * (camera.height / 2);
 
-  const marginX = 36;
-  const marginY = 72;
-  const onScreen =
-    x >= marginX &&
-    x <= camera.width - marginX &&
-    y >= marginY &&
-    y <= camera.height - marginY;
+  // Horizontal FOV decides the arrow/marker handoff. Vertical pitch only
+  // moves the marker; it must not hide a POI that is already in front of the camera.
+  const edgeSide = edgeSideForDelta(dBearing, camera.horizontalFovDeg / 2);
 
   return {
     x,
     y,
-    onScreen,
-    edgeAngleDeg: (Math.atan2(x - camera.width / 2, camera.height / 2 - y) * 180) / Math.PI,
+    onScreen: edgeSide == null,
+    signedDeltaDeg: dBearing,
+    edgeSide,
+    edgeAngleDeg: edgeSide === 'left' ? -90 : edgeSide === 'right' ? 90 : 0,
   };
 }
 
-export function clampToScreen(
-  x: number,
-  y: number,
-  camera: Pick<CameraIntrinsics, 'width' | 'height'>,
-): { x: number; y: number } {
-  return {
-    x: clamp(x, 36, camera.width - 36),
-    y: clamp(y, 72, camera.height - 72),
-  };
-}

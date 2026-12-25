@@ -9,7 +9,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
-import { clampToScreen, verticalFovFromHorizontal } from '../geo/projection';
+import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
 import { declutterMarkers } from '../ar/declutter';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
@@ -125,6 +125,7 @@ export function HikARScreen() {
       dem: pack.dem,
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories,
+      hideBehindRidge: settings.hideBehindRidge,
     });
   }, [
     fix,
@@ -135,6 +136,7 @@ export function HikARScreen() {
     pack,
     settings.maxDistanceMeters,
     enabledCategories,
+    settings.hideBehindRidge,
   ]);
 
   const smoothed = useSmoothedMarkers(projected);
@@ -199,6 +201,7 @@ export function HikARScreen() {
       dem: pack.dem,
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories: new Set([poi.category]),
+      hideBehindRidge: settings.hideBehindRidge,
     })[0];
     if (rebuilt) {
       openPoi(rebuilt);
@@ -252,17 +255,16 @@ export function HikARScreen() {
           )}
 
           {smoothed
-            .filter((item) => !item.onScreen)
-            .map((item) => {
-              const clamped = clampToScreen(item.x, item.y, size);
-              return (
-                <EdgeIndicator
-                  key={item.poi.id}
-                  item={{ ...item, x: clamped.x, y: clamped.y }}
-                  onPress={openPoi}
-                />
-              );
-            })}
+            .filter((item) => item.edgeSide != null)
+            .map((item) => (
+              <EdgeIndicator
+                key={item.poi.id}
+                item={item}
+                screenWidth={size.width}
+                screenHeight={size.height}
+                onPress={openPoi}
+              />
+            ))}
 
           <View style={[styles.bottomChrome, { paddingBottom: insets.bottom + 16 }]}>
             <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>

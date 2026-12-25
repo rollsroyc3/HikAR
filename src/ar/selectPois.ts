@@ -22,6 +22,7 @@ export interface SelectPoiOptions {
   dem: ElevationGrid;
   maxDistanceMeters: number;
   enabledCategories: Set<PoiCategory>;
+  hideBehindRidge?: boolean;
 }
 
 function scorePoi(poi: PointOfInterest, distance: number, visible: boolean): number {
@@ -42,6 +43,7 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
     dem,
     maxDistanceMeters,
     enabledCategories,
+    hideBehindRidge = false,
   } = options;
 
   const projected: Array<ProjectedPoi & { score: number }> = [];
@@ -74,6 +76,9 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
       { latitude: poi.latitude, longitude: poi.longitude },
       elevationMeters,
     );
+    if (hideBehindRidge && !los.visible) {
+      continue;
+    }
     const screen = projectToScreen(
       bearingDeg,
       pitch,
@@ -93,6 +98,8 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
       onScreen: screen.onScreen,
       x: screen.x,
       y: screen.y,
+      signedDeltaDeg: screen.signedDeltaDeg,
+      edgeSide: screen.edgeSide,
       edgeAngleDeg: screen.edgeAngleDeg,
       score: scorePoi(poi, distance, los.visible),
     });
@@ -101,11 +108,14 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
   projected.sort((a, b) => b.score - a.score || a.distanceMeters - b.distanceMeters);
 
   const onScreen = projected.filter((item) => item.onScreen).slice(0, 22);
-  const offScreenNotable = projected
-    .filter((item) => !item.onScreen && item.poi.notability >= 3)
+  // Same category, distance, and LOS filters as the on-screen markers.
+  // An arrow is shown only while the POI is outside the horizontal FOV, so
+  // panning toward it hands off to a badge at that same edge.
+  const offScreen = projected
+    .filter((item) => item.edgeSide != null)
     .slice(0, 8);
 
-  return [...onScreen, ...offScreenNotable].map(({ score: _score, ...item }) => item);
+  return [...onScreen, ...offScreen].map(({ score: _score, ...item }) => item);
 }
 
 export function nearbyList(

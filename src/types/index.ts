@@ -112,6 +112,8 @@ export interface ProjectedPoi {
   onScreen: boolean;
   x: number;
   y: number;
+  signedDeltaDeg: number;
+  edgeSide: 'left' | 'right' | null;
   edgeAngleDeg: number;
 }
 

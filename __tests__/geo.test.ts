@@ -5,7 +5,12 @@ import { magneticToTrue } from '../src/geo/declination';
 import { smoothHeading } from '../src/geo/smoothing';
 import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
 import { boxesIntersect, declutterMarkers, markerBox } from '../src/ar/declutter';
-import { projectToScreen } from '../src/geo/projection';
+import { edgeSideForDelta, projectToScreen } from '../src/geo/projection';
+import {
+  compassHeadingFromCounterClockwiseYaw,
+  fuseUprightOrientation,
+  Vec3,
+} from '../src/geo/orientation';
 import { buildCompassTapeTicks } from '../src/geo/compassTape';
 import { formatElevationDelta } from '../src/geo/units';
 import { ProjectedPoi } from '../src/types';
@@ -207,6 +212,8 @@ function fakeProjected(
     onScreen: true,
     x,
     y,
+    signedDeltaDeg: 0,
+    edgeSide: null,
     edgeAngleDeg: 0,
     ...extras,
     poi: extras.poi ?? {
@@ -357,6 +364,149 @@ describe('compass tape ticks', () => {
       expect(ticks[4].label.length).toBeGreaterThan(0);
     },
   );
+});
+
+function expoAndroidPortraitSample(headingDeg: number, pitchDeg = 0): {
+  gravity: Vec3;
+  magnetometer: Vec3;
+} {
+  const heading = (headingDeg * Math.PI) / 180;
+  // Positive pitchDeg looks up. The constructed device frame uses the opposite
+  // rotation sign, so negate here and keep the test API geographic.
+  const pitch = (-pitchDeg * Math.PI) / 180;
+  // Clockwise heading h, pitch up positive. Device axes in ENU.
+  const right = { e: Math.cos(heading), n: -Math.sin(heading), u: 0 };
+  const up = {
+    e: Math.sin(heading) * Math.sin(pitch),
+    n: Math.cos(heading) * Math.sin(pitch),
+    u: Math.cos(pitch),
+  };
+  const back = {
+    e: -Math.sin(heading) * Math.cos(pitch),
+    n: -Math.cos(heading) * Math.cos(pitch),
+    u: Math.sin(pitch),
+  };
+  const toDevice = (v: { e: number; n: number; u: number }): Vec3 => ({
+    x: v.e * right.e + v.n * right.n + v.u * right.u,
+    y: v.e * up.e + v.n * up.n + v.u * up.u,
+    z: v.e * back.e + v.n * back.n + v.u * back.u,
+  });
+  const accelerometer = toDevice({ e: 0, n: 0, u: 9.81 });
+  // Expo Android DeviceMotion publishes accelerometer - 2 * gravity ≈ -accelerometer at rest.
+  return {
+    gravity: { x: -accelerometer.x, y: -accelerometer.y, z: -accelerometer.z },
+    magnetometer: toDevice({ e: 0, n: 20, u: -40 }),
+  };
+}
+
+describe('compass heading rotation direction', () => {
+  it('decreases heading when right-handed yaw alpha increases on a left turn', () => {
+    const start = compassHeadingFromCounterClockwiseYaw(0);
+    const turnedLeft = compassHeadingFromCounterClockwiseYaw((12 * Math.PI) / 180);
+    expect(headingDelta(start, turnedLeft)).toBeLessThan(0);
+  });
+
+  it('increases fused heading when the phone turns right and decreases it when turning left', () => {
+    const facing = expoAndroidPortraitSample(20);
+    const turnedRight = expoAndroidPortraitSample(48);
+    const turnedLeft = expoAndroidPortraitSample(352);
+    const start = fuseUprightOrientation(facing.gravity, facing.magnetometer, 'android');
+    const right = fuseUprightOrientation(turnedRight.gravity, turnedRight.magnetometer, 'android');
+    const left = fuseUprightOrientation(turnedLeft.gravity, turnedLeft.magnetometer, 'android');
+    expect(start?.magneticHeadingDeg).toBeCloseTo(20, 4);
+    expect(headingDelta(start!.magneticHeadingDeg, right!.magneticHeadingDeg)).toBeGreaterThan(0);
+    expect(headingDelta(start!.magneticHeadingDeg, left!.magneticHeadingDeg)).toBeLessThan(0);
+  });
+
+  it('reports positive pitch when the upright camera tilts up', () => {
+    const level = expoAndroidPortraitSample(0, 0);
+    const tiltedUp = expoAndroidPortraitSample(0, 18);
+    const levelFused = fuseUprightOrientation(level.gravity, level.magnetometer, 'android');
+    const upFused = fuseUprightOrientation(tiltedUp.gravity, tiltedUp.magnetometer, 'android');
+    expect(levelFused?.pitchDeg).toBeCloseTo(0, 3);
+    expect(upFused?.pitchDeg).toBeGreaterThan(10);
+  });
+});
+
+describe('off-screen edge arrows', () => {
+  const halfFov = camera.horizontalFovDeg / 2;
+
+  it('puts a counter-clockwise POI on the left edge and a clockwise POI on the right edge', () => {
+    expect(headingDelta(350, 310)).toBe(-40);
+    expect(edgeSideForDelta(-40, halfFov)).toBe('left');
+    expect(edgeSideForDelta(40, halfFov)).toBe('right');
+
+    const left = projectToScreen(310, 0, 350, 0, camera);
+    const right = projectToScreen(30, 0, 350, 0, camera);
+    expect(left.signedDeltaDeg).toBeLessThan(-halfFov);
+    expect(left.edgeSide).toBe('left');
+    expect(left.onScreen).toBe(false);
+    expect(right.signedDeltaDeg).toBeGreaterThan(halfFov);
+    expect(right.edgeSide).toBe('right');
+    expect(right.onScreen).toBe(false);
+  });
+
+  it('hands a left-edge arrow to an on-screen marker at the left FOV boundary', () => {
+    const poiBearing = 310;
+    let heading = 350;
+    let sawArrow = false;
+    let previous = projectToScreen(poiBearing, 0, heading, 0, camera);
+    expect(previous.edgeSide).toBe('left');
+
+    while (heading > 280) {
+      heading -= 1;
+      const next = projectToScreen(poiBearing, 0, heading, 0, camera);
+      if (previous.edgeSide === 'left') {
+        sawArrow = true;
+        if (next.onScreen) {
+          expect(next.edgeSide).toBeNull();
+          expect(next.x).toBeLessThan(camera.width / 2);
+          expect(Math.abs(next.signedDeltaDeg)).toBeLessThanOrEqual(halfFov);
+          break;
+        }
+        expect(next.edgeSide).toBe('left');
+        expect(next.onScreen).toBe(false);
+      }
+      previous = next;
+    }
+
+    expect(sawArrow).toBe(true);
+    expect(projectToScreen(poiBearing, 0, heading, 0, camera).onScreen).toBe(true);
+  });
+
+  it('hands a right-edge arrow to an on-screen marker at the right FOV boundary', () => {
+    const poiBearing = 40;
+    let heading = 350;
+    let sawArrow = false;
+    let previous = projectToScreen(poiBearing, 0, heading, 0, camera);
+    expect(previous.edgeSide).toBe('right');
+
+    for (let step = 0; step < 90; step++) {
+      heading = normalizeHeading(heading + 1);
+      const next = projectToScreen(poiBearing, 0, heading, 0, camera);
+      if (previous.edgeSide === 'right') {
+        sawArrow = true;
+        if (next.onScreen) {
+          expect(next.edgeSide).toBeNull();
+          expect(next.x).toBeGreaterThan(camera.width / 2);
+          expect(Math.abs(next.signedDeltaDeg)).toBeLessThanOrEqual(halfFov);
+          break;
+        }
+        expect(next.edgeSide).toBe('right');
+        expect(next.onScreen).toBe(false);
+      }
+      previous = next;
+    }
+
+    expect(sawArrow).toBe(true);
+    expect(projectToScreen(poiBearing, 0, heading, 0, camera).onScreen).toBe(true);
+  });
+
+  it('keeps a horizontally framed POI on screen even when pitch is outside the old vertical window', () => {
+    const projected = projectToScreen(160, 40, 160, -20, camera);
+    expect(projected.edgeSide).toBeNull();
+    expect(projected.onScreen).toBe(true);
+  });
 });
 
 describe('edge-clamped decluttering', () => {
