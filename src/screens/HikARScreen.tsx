@@ -465,7 +465,7 @@ export function HikARScreen() {
             >
               <EyeIcon
                 size={14}
-                color={settings.hideBehindRidge ? '#F0B429' : '#fff'}
+                color={settings.hideBehindRidge ? '#1a1404' : '#fff'}
               />
               <Text
                 style={[
@@ -623,8 +623,10 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   chromeButton: {
-    backgroundColor: 'rgba(10,12,10,0.55)',
+    backgroundColor: 'rgba(10,12,10,0.78)',
     borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
     paddingHorizontal: 16,
     paddingVertical: 10,
   },
@@ -636,14 +638,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   chromeButtonOn: {
-    backgroundColor: 'rgba(240,180,41,0.38)',
+    backgroundColor: '#F0B429',
+    borderColor: '#F0B429',
   },
   chromeText: {
     color: '#fff',
     fontWeight: '700',
   },
   chromeTextOn: {
-    color: '#F0B429',
+    color: '#1a1404',
   },
   visibilityButton: {
     flexDirection: 'row',
