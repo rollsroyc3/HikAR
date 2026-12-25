@@ -102,11 +102,12 @@ export function PoiDetailSheet({
             )}
           />
           <Stat
-            label="Elev Δ"
-            value={
+            label="Elevation"
+            value={formatElevationAbsolute(presented.elevationMeters, units)}
+            detail={
               presented.elevationDeltaMeters == null
-                ? formatElevationAbsolute(presented.elevationMeters, units)
-                : `${formatElevationAbsolute(presented.elevationMeters, units)} (${formatElevationDelta(presented.elevationDeltaMeters, units)})`
+                ? undefined
+                : formatElevationDelta(presented.elevationDeltaMeters, units)
             }
           />
           <Stat
@@ -145,11 +146,28 @@ export function PoiDetailSheet({
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string;
+  detail?: string;
+}) {
   return (
     <View style={styles.stat}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={styles.statValue}>{value}</Text>
+      <Text style={styles.statLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={styles.statValue} numberOfLines={1}>
+        {value}
+      </Text>
+      {detail ? (
+        <Text style={styles.statDetail} numberOfLines={1}>
+          {detail}
+        </Text>
+      ) : null}
     </View>
   );
 }
@@ -164,7 +182,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
   },
   sheet: {
-    backgroundColor: 'rgba(12,14,12,0.94)',
+    backgroundColor: 'rgba(16, 20, 15, 0.96)',
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingHorizontal: 18,
@@ -210,10 +228,12 @@ const styles = StyleSheet.create({
   stats: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 12,
     marginTop: 16,
   },
   stat: {
     flex: 1,
+    minWidth: 0,
   },
   statLabel: {
     color: 'rgba(255,255,255,0.5)',
@@ -225,6 +245,13 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
     marginTop: 3,
+    fontVariant: ['tabular-nums'],
+  },
+  statDetail: {
+    color: 'rgba(255,255,255,0.65)',
+    fontSize: 12,
+    marginTop: 2,
+    fontVariant: ['tabular-nums'],
   },
   status: {
     marginTop: 14,
