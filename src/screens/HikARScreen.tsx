@@ -33,7 +33,6 @@ import {
 import { PoiCategory, PointOfInterest, ProjectedPoi } from '../types';
 import { CameraPreview } from '../components/camera/CameraPreview';
 import { CompassTape } from '../components/ar/CompassTape';
-import { StatusPill } from '../components/ar/StatusPill';
 import { MarkerLeader, PoiBadge } from '../components/ar/PoiBadge';
 import { EdgeIndicator } from '../components/ar/EdgeIndicator';
 import { ClusterPill } from '../components/ar/ClusterPill';
@@ -88,7 +87,7 @@ export function HikARScreen() {
     [settings.developerMode, settings.enableDevPacks],
   );
   const offlineMaps = useOfflineMaps(offlinePacks);
-  const { fix, error, loading } = useLocation({
+  const { fix, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,
     enabled: liveReady,
   });
@@ -325,11 +324,6 @@ export function HikARScreen() {
         <View style={styles.overlay} pointerEvents="box-none">
           <View style={[styles.topChrome, { paddingTop: insets.top + 8 }]}>
             <CompassTape headingDeg={orientation.headingDeg} />
-            <StatusPill
-              accuracyMeters={fix?.accuracyMeters}
-              packName={pack.manifest.name}
-              gpsError={error}
-            />
           </View>
 
           {selected && !settingsOpen && !alignOpen && (
@@ -576,7 +570,6 @@ const styles = StyleSheet.create({
   },
   topChrome: {
     alignItems: 'center',
-    gap: 8,
   },
   bottomChrome: {
     position: 'absolute',
