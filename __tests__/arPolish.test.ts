@@ -6,7 +6,11 @@ import {
 } from '../src/components/icons/CategoryIcon';
 import { ALL_CATEGORIES } from '../src/types';
 import { clusterPickerRows, selectClusterPoi } from '../src/ar/clusterPicker';
-import { formatEdgeIndicatorDistance } from '../src/ar/edgeIndicators';
+import {
+  EDGE_INDICATOR_BEHIND_RIDGE_OPACITY,
+  edgeIndicatorAppearance,
+  formatEdgeIndicatorDistance,
+} from '../src/ar/edgeIndicators';
 import { ProjectedPoi } from '../src/types';
 
 function projected(
@@ -81,5 +85,19 @@ describe('compact edge indicators', () => {
     const label = formatEdgeIndicatorDistance(2253, 'imperial');
     expect(label).toBe('1.4 mi');
     expect(label).not.toContain('Lawrenceburg');
+  });
+
+  it('keeps line-of-sight edge pills solid and softens behind-ridge pills', () => {
+    expect(edgeIndicatorAppearance(true)).toEqual({
+      behindRidge: false,
+      opacity: 1,
+      borderStyle: 'solid',
+    });
+    expect(edgeIndicatorAppearance(false)).toEqual({
+      behindRidge: true,
+      opacity: EDGE_INDICATOR_BEHIND_RIDGE_OPACITY,
+      borderStyle: 'dashed',
+    });
+    expect(EDGE_INDICATOR_BEHIND_RIDGE_OPACITY).toBeCloseTo(0.65);
   });
 });

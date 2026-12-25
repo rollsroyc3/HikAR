@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProjectedPoi, UnitsSystem } from '../../types';
 import { CATEGORY_COLORS } from '../../types';
 import {
+  edgeIndicatorAppearance,
   formatEdgeIndicatorDistance,
   LaidOutEdgeIndicator,
 } from '../../ar/edgeIndicators';
@@ -17,11 +18,21 @@ interface EdgeIndicatorProps {
 export function EdgeIndicator({ indicator, units, onPress }: EdgeIndicatorProps) {
   const { item, side, x, y } = indicator;
   const tint = CATEGORY_COLORS[item.poi.category];
+  const appearance = edgeIndicatorAppearance(item.visible);
 
   return (
     <Pressable
       onPress={() => onPress(item)}
-      style={[styles.pill, { left: x, top: y }]}
+      style={[
+        styles.pill,
+        appearance.behindRidge && styles.pillBehind,
+        {
+          left: x,
+          top: y,
+          opacity: appearance.opacity,
+          borderStyle: appearance.borderStyle,
+        },
+      ]}
     >
       {side === 'left' && <Text style={[styles.chevron, { color: tint }]}>‹</Text>}
       <View style={styles.icon}>
@@ -49,6 +60,13 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(10,12,10,0.78)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.18)',
+    borderStyle: 'solid',
+  },
+  pillBehind: {
+    backgroundColor: 'rgba(10,12,10,0.62)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.45)',
+    borderStyle: 'dashed',
   },
   chevron: {
     fontSize: 16,

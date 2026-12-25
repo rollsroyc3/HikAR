@@ -12,6 +12,28 @@ export const MAX_EDGE_INDICATORS_PER_SIDE = 3;
 export const EDGE_INDICATOR_SLOT_PX = 48;
 export const EDGE_INDICATOR_WIDTH = 92;
 export const EDGE_INDICATOR_HEIGHT = 32;
+export const EDGE_INDICATOR_BEHIND_RIDGE_OPACITY = 0.65;
+
+export interface EdgeIndicatorAppearance {
+  behindRidge: boolean;
+  opacity: number;
+  borderStyle: 'solid' | 'dashed';
+}
+
+export function edgeIndicatorAppearance(visible: boolean): EdgeIndicatorAppearance {
+  if (visible) {
+    return {
+      behindRidge: false,
+      opacity: 1,
+      borderStyle: 'solid',
+    };
+  }
+  return {
+    behindRidge: true,
+    opacity: EDGE_INDICATOR_BEHIND_RIDGE_OPACITY,
+    borderStyle: 'dashed',
+  };
+}
 
 export interface LaidOutEdgeIndicator {
   item: ProjectedPoi;
