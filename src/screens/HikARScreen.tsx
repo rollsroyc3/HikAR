@@ -40,6 +40,7 @@ import { TapToAlign } from '../components/ar/TapToAlign';
 import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
 import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
 import { OnboardingScreen } from '../components/onboarding/OnboardingScreen';
+import { useOfflineMaps } from '../services/useOfflineMaps';
 import {
   hasBothHikarPermissions,
   requestHikarPermissions,
@@ -79,6 +80,8 @@ export function HikARScreen() {
   };
 
   const liveReady = settingsReady && settings.hasCompletedOnboarding && !introOpen;
+  const offlinePacks = packManager.list(settings.developerMode && settings.enableDevPacks);
+  const offlineMaps = useOfflineMaps(offlinePacks);
   const { fix, error, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,
     enabled: liveReady,
@@ -386,6 +389,19 @@ export function HikARScreen() {
             saveCarPin(next).catch(() => undefined);
           }}
           onClose={() => setMapOpen(false)}
+          offlineTopoReady={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
+          offlineDownloadLabel={
+            (settings.mapMode === 'offline-topo' ||
+              (settings.mapMode === 'usgs-topo' && !offlineMaps.online)) &&
+            offlineMaps.records[pack.manifest.id]?.phase !== 'ready'
+              ? offlineMaps.records[pack.manifest.id]?.phase === 'downloading'
+                ? `Downloading… ${offlineMaps.records[pack.manifest.id]?.percentage ?? 0}%`
+                : 'Download offline topo'
+              : null
+          }
+          onDownloadOfflineTopo={() => {
+            offlineMaps.download(pack).catch(() => undefined);
+          }}
         />
       )}
 
@@ -417,11 +433,22 @@ export function HikARScreen() {
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}
         activePackId={pack.manifest.id}
-        availablePacks={packManager.list(settings.developerMode && settings.enableDevPacks).map((item) => ({
+        availablePacks={offlinePacks.map((item) => ({
           id: item.manifest.id,
           name: item.manifest.name,
           isDevPack: Boolean(item.manifest.isDevPack),
         }))}
+        offlinePacks={offlinePacks}
+        offlineRecords={offlineMaps.records}
+        onDownloadTopo={(item) => {
+          offlineMaps.download(item).catch(() => undefined);
+        }}
+        onRemoveTopo={(packId) => {
+          offlineMaps.remove(packId).catch(() => undefined);
+        }}
+        onCancelTopo={(packId) => {
+          offlineMaps.cancel(packId).catch(() => undefined);
+        }}
         onChange={persistSettings}
         onClose={() => setSettingsOpen(false)}
         onSelectPoi={openPoiFromList}

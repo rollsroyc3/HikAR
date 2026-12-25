@@ -40,6 +40,9 @@ interface OfflineTopoMapProps {
   onSelectPoi: (poi: PointOfInterest) => void;
   onDropCar: () => void;
   onClose: () => void;
+  offlineTopoReady?: boolean;
+  offlineDownloadLabel?: string | null;
+  onDownloadOfflineTopo?: () => void;
 }
 
 export function OfflineTopoMap({
@@ -55,10 +58,18 @@ export function OfflineTopoMap({
   onSelectPoi,
   onDropCar,
   onClose,
+  offlineTopoReady = false,
+  offlineDownloadLabel = null,
+  onDownloadOfflineTopo,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
   const bottomInset = resolvedBottomInset(insets.bottom);
-  const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
+  const renderCachedTopo =
+    offlineTopoReady && (mapMode === 'offline-topo' || mapMode === 'usgs-topo');
+  const mapStyle = useMemo(
+    () => buildMapStyle(renderCachedTopo ? 'usgs-topo' : mapMode),
+    [mapMode, renderCachedTopo],
+  );
   const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
   const contours = useMemo(
     () => buildContours(pack.dem, pack.map.contourIntervalMeters),
@@ -93,7 +104,7 @@ export function OfflineTopoMap({
   }, [user, headingDeg]);
 
   const center = focus ?? user ?? pack.manifest.center;
-  const offlineTerrain = showsOfflineTerrain(mapMode);
+  const offlineTerrain = showsOfflineTerrain(mapMode) && !renderCachedTopo;
 
   return (
     <View style={styles.container}>
@@ -168,6 +179,15 @@ export function OfflineTopoMap({
         </Pressable>
       </View>
 
+      {offlineDownloadLabel && onDownloadOfflineTopo && (
+        <Pressable
+          style={[styles.downloadPill, { bottom: bottomInset + 84 }]}
+          onPress={onDownloadOfflineTopo}
+        >
+          <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
+        </Pressable>
+      )}
+
       <View style={[styles.modeBar, { bottom: bottomInset + 36 }]}>
         {MAP_MODES.map((mode) => {
           const active = mapMode === mode.id;
@@ -185,7 +205,7 @@ export function OfflineTopoMap({
         })}
       </View>
       <Text style={[styles.attrib, { bottom: bottomOverlayPadding(insets.bottom, 8) }]}>
-        {mapAttribution(mapMode, pack.map.attribution)}
+        {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
       </Text>
     </View>
   );
@@ -279,6 +299,19 @@ const styles = StyleSheet.create({
   },
   modeTextOn: {
     color: '#1a1404',
+  },
+  downloadPill: {
+    position: 'absolute',
+    alignSelf: 'center',
+    backgroundColor: 'rgba(10,12,10,0.82)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  downloadPillText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 12,
   },
   attrib: {
     position: 'absolute',

@@ -55,6 +55,15 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     GeoJSONSource: Passthrough,
     RasterSource: Passthrough,
     Layer: Passthrough,
+    OfflineManager: {
+      getPacks: jest.fn(async () => []),
+      getPack: jest.fn(),
+      createPack: jest.fn(),
+      deletePack: jest.fn(async () => undefined),
+      addListener: jest.fn(async () => undefined),
+      removeListener: jest.fn(),
+      setTileCountLimit: jest.fn(),
+    },
   };
 });
 

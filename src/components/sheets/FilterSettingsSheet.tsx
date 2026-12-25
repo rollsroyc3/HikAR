@@ -20,6 +20,9 @@ import {
 import { formatDistance } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { AppSettings } from '../../storage/settings';
+import { ParkPack } from '../../types';
+import { estimateOfflineTopo, formatCacheSize } from '../../map/offlineBounds';
+import { OfflineCacheRecord } from '../../services/offlineMaps';
 
 interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
@@ -39,6 +42,11 @@ interface FilterSettingsSheetProps {
   packVersion: string;
   activePackId: string;
   availablePacks: PackOption[];
+  offlinePacks: ParkPack[];
+  offlineRecords: Record<string, OfflineCacheRecord>;
+  onDownloadTopo: (pack: ParkPack) => void;
+  onRemoveTopo: (packId: string) => void;
+  onCancelTopo: (packId: string) => void;
   onChange: (settings: AppSettings) => void;
   onClose: () => void;
   onSelectPoi: (poi: PointOfInterest) => void;
@@ -54,6 +62,11 @@ export function FilterSettingsSheet({
   packVersion,
   activePackId,
   availablePacks,
+  offlinePacks,
+  offlineRecords,
+  onDownloadTopo,
+  onRemoveTopo,
+  onCancelTopo,
   onChange,
   onClose,
   onSelectPoi,
@@ -178,6 +191,61 @@ export function FilterSettingsSheet({
         <Text style={styles.packMeta}>
           {packName} · v{packVersion} · bundled, works without cell service
         </Text>
+        {offlinePacks.map((pack) => {
+          const estimate = estimateOfflineTopo(pack);
+          const record = offlineRecords[pack.manifest.id];
+          const phase = record?.phase ?? 'missing';
+          return (
+            <View key={pack.manifest.id} style={styles.offlineCard}>
+              <Text style={styles.rowLabel}>
+                {pack.manifest.name}
+                {pack.manifest.isDevPack ? ' · test' : ''}
+              </Text>
+              {phase === 'ready' ? (
+                <View style={styles.offlineRow}>
+                  <Text style={styles.offlineReady}>
+                    Offline topo ready · {formatCacheSize(record?.bytes ?? 0)}
+                  </Text>
+                  <Pressable onPress={() => onRemoveTopo(pack.manifest.id)}>
+                    <Text style={styles.offlineAction}>Remove</Text>
+                  </Pressable>
+                </View>
+              ) : phase === 'downloading' ? (
+                <View>
+                  <Text style={styles.hint}>
+                    Downloading… {record?.percentage ?? 0}%
+                  </Text>
+                  <View style={styles.progressTrack}>
+                    <View
+                      style={[
+                        styles.progressFill,
+                        { width: `${record?.percentage ?? 0}%` },
+                      ]}
+                    />
+                  </View>
+                  <Pressable onPress={() => onCancelTopo(pack.manifest.id)}>
+                    <Text style={styles.offlineAction}>Cancel</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <View>
+                  {phase === 'error' && (
+                    <Text style={styles.hint}>{record?.error ?? 'Download failed'}</Text>
+                  )}
+                  <Pressable
+                    style={styles.offlineButton}
+                    onPress={() => onDownloadTopo(pack)}
+                  >
+                    <Text style={styles.offlineButtonText}>
+                      {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'} · ~
+                      {estimate.estimatedMb} MB
+                    </Text>
+                  </Pressable>
+                </View>
+              )}
+            </View>
+          );
+        })}
 
         <View style={styles.row}>
           <View>
@@ -381,5 +449,50 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: 8,
     marginTop: 12,
+  },
+  offlineCard: {
+    marginTop: 12,
+    backgroundColor: '#1b2618',
+    borderRadius: 14,
+    padding: 12,
+    gap: 8,
+  },
+  offlineRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  offlineReady: {
+    color: '#F0B429',
+    fontWeight: '700',
+    flex: 1,
+  },
+  offlineAction: {
+    color: '#F0B429',
+    fontWeight: '700',
+    marginTop: 6,
+  },
+  offlineButton: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(240,180,41,0.16)',
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  offlineButtonText: {
+    color: '#F0B429',
+    fontWeight: '700',
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    overflow: 'hidden',
+    marginTop: 6,
+  },
+  progressFill: {
+    height: 6,
+    backgroundColor: '#F0B429',
   },
 });
