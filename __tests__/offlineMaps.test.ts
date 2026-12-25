@@ -7,6 +7,8 @@ import {
 } from '../src/map/offlineBounds';
 import {
   emptyOfflineCacheRecord,
+  offlinePackListKey,
+  offlineRecordsEqual,
   reduceOfflineCache,
 } from '../src/services/offlineMaps';
 
@@ -28,6 +30,28 @@ describe('offline topo bounds and estimates', () => {
     expect(estimate.maxZoom).toBe(15);
     expect(estimate.tileCount).toBeGreaterThan(10);
     expect(estimate.estimatedMb).toBeGreaterThan(0);
+  });
+});
+
+describe('offline map refresh stability', () => {
+  it('keeps the same pack-list key when the pack array is rebuilt', () => {
+    const first = packManager.list(true).map((pack) => pack.manifest.id);
+    const second = packManager.list(true).map((pack) => pack.manifest.id);
+    expect(first).not.toBe(second);
+    expect(offlinePackListKey(first)).toBe(offlinePackListKey(second));
+  });
+
+  it('treats an unchanged offline listing as the same record set', () => {
+    const record = emptyOfflineCacheRecord('red-river-gorge');
+    expect(offlineRecordsEqual({ 'red-river-gorge': record }, { 'red-river-gorge': { ...record } })).toBe(
+      true,
+    );
+    expect(
+      offlineRecordsEqual(
+        { 'red-river-gorge': record },
+        { 'red-river-gorge': { ...record, phase: 'ready', percentage: 100 } },
+      ),
+    ).toBe(false);
   });
 });
 

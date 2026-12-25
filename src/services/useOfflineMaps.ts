@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ParkPack } from '../types';
 import {
   cancelOfflineTopo,
@@ -7,13 +7,17 @@ import {
   emptyOfflineCacheRecord,
   listOfflineTopoPacks,
   OfflineCacheRecord,
+  offlinePackListKey,
+  offlineRecordsEqual,
   probeTopoNetwork,
   reduceOfflineCache,
 } from './offlineMaps';
 import { offlineTopoPackKey } from '../map/offlineBounds';
 
 export function useOfflineMaps(packs: ParkPack[]) {
-  const packIds = useMemo(() => packs.map((pack) => pack.manifest.id).join('|'), [packs]);
+  const packIds = offlinePackListKey(packs.map((pack) => pack.manifest.id));
+  const packsRef = useRef(packs);
+  packsRef.current = packs;
   const [records, setRecords] = useState<Record<string, OfflineCacheRecord>>({});
   const [online, setOnline] = useState(true);
 
@@ -21,7 +25,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
     const listed = await listOfflineTopoPacks();
     setRecords((current) => {
       const next = { ...current };
-      for (const pack of packs) {
+      for (const pack of packsRef.current) {
         const key = offlineTopoPackKey(pack.manifest.id);
         const match = listed.find((item) => item.key === key);
         const base = next[pack.manifest.id] ?? emptyOfflineCacheRecord(pack.manifest.id);
@@ -32,16 +36,19 @@ export function useOfflineMaps(packs: ParkPack[]) {
           bytes: match?.status.completedResourceSize ?? 0,
         });
       }
-      return next;
+      return offlineRecordsEqual(current, next) ? current : next;
     });
-  }, [packs]);
+  }, [packIds]);
 
   useEffect(() => {
     refresh().catch(() => undefined);
+  }, [refresh]);
+
+  useEffect(() => {
     probeTopoNetwork()
       .then(setOnline)
       .catch(() => setOnline(false));
-  }, [packIds, refresh]);
+  }, []);
 
   const download = useCallback(
     async (pack: ParkPack) => {

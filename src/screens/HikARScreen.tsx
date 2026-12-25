@@ -81,7 +81,10 @@ export function HikARScreen() {
   };
 
   const liveReady = settingsReady && settings.hasCompletedOnboarding && !introOpen;
-  const offlinePacks = packManager.list(settings.developerMode && settings.enableDevPacks);
+  const offlinePacks = useMemo(
+    () => packManager.list(settings.developerMode && settings.enableDevPacks),
+    [settings.developerMode, settings.enableDevPacks],
+  );
   const offlineMaps = useOfflineMaps(offlinePacks);
   const { fix, error, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,

@@ -29,6 +29,35 @@ export type OfflineCacheEvent =
   | { type: 'fail'; error: string }
   | { type: 'removed' };
 
+export function offlinePackListKey(packIds: string[]): string {
+  return packIds.join('|');
+}
+
+export function offlineRecordsEqual(
+  left: Record<string, OfflineCacheRecord>,
+  right: Record<string, OfflineCacheRecord>,
+): boolean {
+  const leftIds = Object.keys(left);
+  const rightIds = Object.keys(right);
+  if (leftIds.length !== rightIds.length) {
+    return false;
+  }
+  return leftIds.every((id) => {
+    const a = left[id];
+    const b = right[id];
+    return (
+      b != null &&
+      a.packId === b.packId &&
+      a.key === b.key &&
+      a.nativeId === b.nativeId &&
+      a.phase === b.phase &&
+      a.percentage === b.percentage &&
+      a.bytes === b.bytes &&
+      a.error === b.error
+    );
+  });
+}
+
 export function emptyOfflineCacheRecord(packId: string): OfflineCacheRecord {
   return {
     packId,
