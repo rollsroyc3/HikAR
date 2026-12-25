@@ -1,7 +1,16 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { bottomOverlayPadding } from '../../layout/safeArea';
+import {
+  mapHudLayout,
+  normalizeMapBearing,
+  resolveCarHudPress,
+} from '../../map/mapHud';
+import {
+  CarPinIcon,
+  NorthCompassIcon,
+  RecenterIcon,
+} from '../icons/MapHudIcons';
 import {
   Camera,
   type CameraRef,
@@ -48,6 +57,7 @@ interface OfflineTopoMapProps {
   onClearSelection?: () => void;
   onOpenDetails?: (poi: PointOfInterest) => void;
   onDropCar: () => void;
+  onClearCar: () => void;
   onClose: () => void;
   offlineTopoReady?: boolean;
   offlineDownloadLabel?: string | null;
@@ -71,16 +81,22 @@ export function OfflineTopoMap({
   onClearSelection,
   onOpenDetails,
   onDropCar,
+  onClearCar,
   onClose,
   offlineTopoReady = false,
   offlineDownloadLabel = null,
   onDownloadOfflineTopo,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
-  const dockBottom = bottomOverlayPadding(insets.bottom, 16);
-  const cardBottom = dockBottom + 68;
+  const hud = mapHudLayout(insets, Boolean(selectedPoi));
   const cameraRef = useRef<CameraRef>(null);
   const ignoreMapPressUntil = useRef(0);
+  const mapCenterRef = useRef<[number, number]>([
+    (focus ?? user ?? pack.manifest.center).longitude,
+    (focus ?? user ?? pack.manifest.center).latitude,
+  ]);
+  const [bearingDeg, setBearingDeg] = useState(0);
+  const [focusedOnCar, setFocusedOnCar] = useState(false);
   const renderCachedTopo =
     offlineTopoReady && (mapMode === 'offline-topo' || mapMode === 'usgs-topo');
   const mapStyle = useMemo(
@@ -140,6 +156,35 @@ export function OfflineTopoMap({
     });
   }, [selectedPoi]);
 
+  useEffect(() => {
+    if (!carPin) {
+      setFocusedOnCar(false);
+    }
+  }, [carPin]);
+
+  const moveCamera = (center: [number, number], extra?: { bearing?: number }) => {
+    cameraRef.current?.easeTo({
+      center,
+      duration: 380,
+      ...extra,
+    });
+  };
+
+  const onCarPress = () => {
+    const action = resolveCarHudPress(Boolean(carPin), focusedOnCar);
+    if (action === 'drop') {
+      onDropCar();
+      return;
+    }
+    if (action === 'focus' && carPin) {
+      moveCamera([carPin.longitude, carPin.latitude]);
+      setFocusedOnCar(true);
+      return;
+    }
+    onClearCar();
+    setFocusedOnCar(false);
+  };
+
   const selectedDistance =
     selectedPoi && user ? distanceMeters(user, selectedPoi) : null;
   const selectedElevationDelta =
@@ -157,11 +202,29 @@ export function OfflineTopoMap({
       <Map
         style={styles.map}
         mapStyle={mapStyle}
+        compass={false}
         onPress={() => {
           if (Date.now() < ignoreMapPressUntil.current) {
             return;
           }
           onClearSelection?.();
+        }}
+        onRegionIsChanging={(event) => {
+          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          mapCenterRef.current = [
+            event.nativeEvent.center[0],
+            event.nativeEvent.center[1],
+          ];
+        }}
+        onRegionDidChange={(event) => {
+          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          mapCenterRef.current = [
+            event.nativeEvent.center[0],
+            event.nativeEvent.center[1],
+          ];
+          if (event.nativeEvent.userInteraction) {
+            setFocusedOnCar(false);
+          }
         }}
       >
         <Camera
@@ -241,53 +304,10 @@ export function OfflineTopoMap({
         )}
       </Map>
 
-      <View style={[styles.topBar, { top: Math.max(insets.top, 24) + 8 }]}>
-        <View />
-        <Pressable style={styles.carButton} onPress={onDropCar}>
-          <Text style={styles.carButtonText}>{carPin ? 'Clear Car' : 'Drop Car'}</Text>
-        </Pressable>
-      </View>
-
-      {offlineDownloadLabel && onDownloadOfflineTopo && (
-        <Pressable
-          style={[
-            styles.downloadPill,
-            { bottom: selectedPoi ? cardBottom + 68 : cardBottom },
-          ]}
-          onPress={onDownloadOfflineTopo}
-        >
-          <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
-        </Pressable>
-      )}
-
-      {selectedPoi && (
-        <View style={[styles.selectedCard, { bottom: cardBottom }]}>
-          <CategoryIcon category={selectedPoi.category} size={16} />
-          <View style={styles.selectedCopy}>
-            <Text style={styles.selectedName} numberOfLines={1}>
-              {selectedPoi.name}
-            </Text>
-            <Text style={styles.selectedMeta} numberOfLines={1}>
-              {selectedDistance != null ? formatDistance(selectedDistance, units) : '—'}
-              {selectedElevationDelta != null
-                ? ` · ${formatElevationDelta(selectedElevationDelta, units)}`
-                : ''}
-            </Text>
-          </View>
-          <Pressable onPress={() => onOpenDetails?.(selectedPoi)}>
-            <Text style={styles.selectedAction}>Details</Text>
-          </Pressable>
-          <Pressable onPress={onClose}>
-            <Text style={styles.selectedAction}>Back to Camera</Text>
-          </Pressable>
-          <Pressable onPress={() => onClearSelection?.()}>
-            <Text style={styles.selectedDismiss}>Dismiss</Text>
-          </Pressable>
-        </View>
-      )}
-
-      <View style={[styles.bottomDock, { bottom: dockBottom }]}>
-        <View style={styles.dockSpacer} />
+      <View
+        pointerEvents="box-none"
+        style={[styles.modeBarWrap, { top: hud.modeBarTop }]}
+      >
         <View style={styles.modeBar}>
           {MAP_MODES.map((mode) => {
             const active = mapMode === mode.id;
@@ -304,11 +324,101 @@ export function OfflineTopoMap({
             );
           })}
         </View>
-        <Pressable style={styles.cameraButton} onPress={onClose}>
-          <Text style={styles.cameraButtonText}>Camera</Text>
-        </Pressable>
       </View>
-      <Text style={[styles.attrib, { bottom: dockBottom + 44 }]}>
+
+      <View
+        pointerEvents="box-none"
+        style={[styles.rail, { top: hud.railTop, right: hud.railRight }]}
+      >
+        <Pressable
+          accessibilityLabel="Reset map to north"
+          style={styles.hudButton}
+          onPress={() => moveCamera(mapCenterRef.current, { bearing: 0 })}
+        >
+          <NorthCompassIcon bearingDeg={bearingDeg} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel="Recenter on me"
+          style={[styles.hudButton, !user && styles.hudButtonDisabled]}
+          disabled={!user}
+          onPress={() => {
+            if (!user) {
+              return;
+            }
+            setFocusedOnCar(false);
+            moveCamera([user.longitude, user.latitude]);
+          }}
+        >
+          <RecenterIcon color={user ? '#fff' : 'rgba(255,255,255,0.35)'} />
+        </Pressable>
+        <Pressable
+          accessibilityLabel={carPin ? 'Focus or clear dropped car' : 'Drop car'}
+          style={[styles.hudButton, carPin && styles.hudButtonActive]}
+          onPress={onCarPress}
+        >
+          <CarPinIcon color={carPin ? '#F0B429' : '#fff'} />
+        </Pressable>
+        {carPin && (
+          <Pressable
+            accessibilityLabel="Clear dropped car"
+            style={styles.clearChip}
+            onPress={() => {
+              onClearCar();
+              setFocusedOnCar(false);
+            }}
+          >
+            <Text style={styles.clearChipText}>Clear</Text>
+          </Pressable>
+        )}
+      </View>
+
+      {offlineDownloadLabel && onDownloadOfflineTopo && (
+        <Pressable
+          style={[styles.downloadPill, { top: hud.railTop }]}
+          onPress={onDownloadOfflineTopo}
+        >
+          <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
+        </Pressable>
+      )}
+
+      {selectedPoi && (
+        <View
+          style={[
+            styles.selectedCard,
+            { bottom: hud.selectedCardBottom, right: hud.selectedCardRight },
+          ]}
+        >
+          <CategoryIcon category={selectedPoi.category} size={16} />
+          <View style={styles.selectedCopy}>
+            <Text style={styles.selectedName} numberOfLines={1}>
+              {selectedPoi.name}
+            </Text>
+            <Text style={styles.selectedMeta} numberOfLines={1}>
+              {selectedDistance != null ? formatDistance(selectedDistance, units) : '—'}
+              {selectedElevationDelta != null
+                ? ` · ${formatElevationDelta(selectedElevationDelta, units)}`
+                : ''}
+            </Text>
+          </View>
+          <Pressable onPress={() => onOpenDetails?.(selectedPoi)}>
+            <Text style={styles.selectedAction}>Details</Text>
+          </Pressable>
+          <Pressable onPress={() => onClearSelection?.()}>
+            <Text style={styles.selectedDismiss}>Dismiss</Text>
+          </Pressable>
+        </View>
+      )}
+
+      <Pressable
+        style={[
+          styles.cameraButton,
+          { bottom: hud.cameraBottom, right: hud.cameraRight },
+        ]}
+        onPress={onClose}
+      >
+        <Text style={styles.cameraButtonText}>Camera</Text>
+      </Pressable>
+      <Text style={[styles.attrib, { bottom: hud.attributionBottom }]}>
         {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
       </Text>
     </View>
@@ -323,25 +433,47 @@ const styles = StyleSheet.create({
   map: {
     flex: 1,
   },
-  topBar: {
+  modeBarWrap: {
     position: 'absolute',
     left: 16,
     right: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  bottomDock: {
-    position: 'absolute',
-    left: 16,
-    right: 16,
-    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
   },
-  dockSpacer: {
-    width: 88,
+  rail: {
+    position: 'absolute',
+    alignItems: 'center',
+    gap: 10,
+  },
+  hudButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: 'rgba(10,12,10,0.78)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hudButtonActive: {
+    borderColor: '#F0B429',
+    borderWidth: 2,
+  },
+  hudButtonDisabled: {
+    opacity: 0.55,
+  },
+  clearChip: {
+    backgroundColor: 'rgba(10,12,10,0.82)',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  clearChipText: {
+    color: '#F0B429',
+    fontWeight: '700',
+    fontSize: 11,
   },
   cameraButton: {
+    position: 'absolute',
     backgroundColor: 'rgba(10,12,10,0.55)',
     borderRadius: 999,
     paddingHorizontal: 16,
@@ -350,16 +482,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   cameraButtonText: {
-    color: '#fff',
-    fontWeight: '700',
-  },
-  carButton: {
-    backgroundColor: 'rgba(10,12,10,0.78)',
-    borderRadius: 999,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  carButtonText: {
     color: '#fff',
     fontWeight: '700',
   },
@@ -462,7 +584,9 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   modeBar: {
+    height: 40,
     flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: 'rgba(10,12,10,0.78)',
     borderRadius: 999,
     padding: 4,
@@ -486,7 +610,9 @@ const styles = StyleSheet.create({
   },
   downloadPill: {
     position: 'absolute',
-    alignSelf: 'center',
+    left: 72,
+    right: 72,
+    alignItems: 'center',
     backgroundColor: 'rgba(10,12,10,0.82)',
     borderRadius: 999,
     paddingHorizontal: 12,
@@ -500,7 +626,7 @@ const styles = StyleSheet.create({
   attrib: {
     position: 'absolute',
     left: 16,
-    right: 16,
+    right: 114,
     textAlign: 'center',
     color: 'rgba(255,255,255,0.7)',
     fontSize: 11,

@@ -455,9 +455,16 @@ export function HikARScreen() {
           onClearSelection={() => setMapSelectedPoi(null)}
           onOpenDetails={(poi) => openPoiFromList(poi)}
           onDropCar={() => {
-            const next = carPin || !fix ? null : { latitude: fix.latitude, longitude: fix.longitude };
+            if (!fix) {
+              return;
+            }
+            const next = { latitude: fix.latitude, longitude: fix.longitude };
             setCarPin(next);
             saveCarPin(next).catch(() => undefined);
+          }}
+          onClearCar={() => {
+            setCarPin(null);
+            saveCarPin(null).catch(() => undefined);
           }}
           onClose={() => {
             setMapOpen(false);
