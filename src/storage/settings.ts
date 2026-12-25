@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ALL_CATEGORIES, PoiCategory, UnitsSystem } from '../types';
 import { defaultEnabledCategories } from '../ar/selectPois';
+import { isMapMode, MapMode } from '../map/styles';
 
 const SETTINGS_KEY = 'hikar.settings.v1';
 const ALIGN_KEY = 'hikar.alignOffset.v1';
@@ -16,6 +17,7 @@ export interface AppSettings {
   enableDevPacks: boolean;
   packSelection: 'auto' | string;
   hideBehindRidge: boolean;
+  mapMode: MapMode;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -28,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableDevPacks: false,
   packSelection: 'auto',
   hideBehindRidge: false,
+  mapMode: 'offline-topo',
 };
 
 export async function loadSettings(): Promise<AppSettings> {
@@ -47,6 +50,7 @@ export async function loadSettings(): Promise<AppSettings> {
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
       packSelection: parsed.packSelection ?? 'auto',
+      mapMode: isMapMode(parsed.mapMode) ? parsed.mapMode : DEFAULT_SETTINGS.mapMode,
     };
   } catch {
     return DEFAULT_SETTINGS;

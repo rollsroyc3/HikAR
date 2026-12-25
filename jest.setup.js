@@ -49,6 +49,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     Camera: Passthrough,
     Marker: Passthrough,
     GeoJSONSource: Passthrough,
+    RasterSource: Passthrough,
     Layer: Passthrough,
   };
 });

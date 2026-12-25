@@ -8,7 +8,6 @@ import {
   Marker,
 } from '@maplibre/maplibre-react-native';
 import {
-  CATEGORY_COLORS,
   LatLon,
   ParkPack,
   PoiCategory,
@@ -18,6 +17,13 @@ import { buildContours, buildHillshadePolygons } from '../../geo/contours';
 import { destinationPoint } from '../../geo/haversine';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CarPin } from '../../storage/settings';
+import {
+  buildMapStyle,
+  MAP_MODES,
+  mapAttribution,
+  MapMode,
+  showsOfflineTerrain,
+} from '../../map/styles';
 
 interface OfflineTopoMapProps {
   pack: ParkPack;
@@ -26,24 +32,13 @@ interface OfflineTopoMapProps {
   pois: PointOfInterest[];
   enabledCategories: Set<PoiCategory>;
   carPin: CarPin | null;
+  mapMode: MapMode;
   focus?: LatLon | null;
+  onMapModeChange: (mode: MapMode) => void;
   onSelectPoi: (poi: PointOfInterest) => void;
   onDropCar: () => void;
   onClose: () => void;
 }
-
-const OFFLINE_STYLE = {
-  version: 8 as const,
-  name: 'HikAR offline topo',
-  sources: {},
-  layers: [
-    {
-      id: 'background',
-      type: 'background' as const,
-      paint: { 'background-color': '#1b2618' },
-    },
-  ],
-};
 
 export function OfflineTopoMap({
   pack,
@@ -52,11 +47,14 @@ export function OfflineTopoMap({
   pois,
   enabledCategories,
   carPin,
+  mapMode,
   focus,
+  onMapModeChange,
   onSelectPoi,
   onDropCar,
   onClose,
 }: OfflineTopoMapProps) {
+  const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
   const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
   const contours = useMemo(
     () => buildContours(pack.dem, pack.map.contourIntervalMeters),
@@ -91,30 +89,35 @@ export function OfflineTopoMap({
   }, [user, headingDeg]);
 
   const center = focus ?? user ?? pack.manifest.center;
+  const offlineTerrain = showsOfflineTerrain(mapMode);
 
   return (
     <View style={styles.container}>
-      <Map style={styles.map} mapStyle={OFFLINE_STYLE}>
+      <Map style={styles.map} mapStyle={mapStyle}>
         <Camera
           initialViewState={{
             center: [center.longitude, center.latitude],
             zoom: pack.manifest.map.defaultZoom,
           }}
         />
-        <GeoJSONSource id="hillshade" data={hillshade}>
-          <Layer
-            id="hillshade-fill"
-            type="fill"
-            paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
-          />
-        </GeoJSONSource>
-        <GeoJSONSource id="contours" data={contours}>
-          <Layer
-            id="contour-lines"
-            type="line"
-            paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
-          />
-        </GeoJSONSource>
+        {offlineTerrain && (
+          <>
+            <GeoJSONSource id="hillshade" data={hillshade}>
+              <Layer
+                id="hillshade-fill"
+                type="fill"
+                paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
+              />
+            </GeoJSONSource>
+            <GeoJSONSource id="contours" data={contours}>
+              <Layer
+                id="contour-lines"
+                type="line"
+                paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
+              />
+            </GeoJSONSource>
+          </>
+        )}
         {viewCone && (
           <GeoJSONSource id="view-cone" data={viewCone}>
             <Layer
@@ -160,7 +163,24 @@ export function OfflineTopoMap({
           <Text style={styles.carButtonText}>{carPin ? 'Clear Car' : 'Drop Car'}</Text>
         </Pressable>
       </View>
-      <Text style={styles.attrib}>{pack.map.attribution}</Text>
+
+      <View style={styles.modeBar}>
+        {MAP_MODES.map((mode) => {
+          const active = mapMode === mode.id;
+          return (
+            <Pressable
+              key={mode.id}
+              onPress={() => onMapModeChange(mode.id)}
+              style={[styles.modeChip, active && styles.modeChipOn]}
+            >
+              <Text style={[styles.modeText, active && styles.modeTextOn]}>
+                {mode.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.attrib}>{mapAttribution(mapMode, pack.map.attribution)}</Text>
     </View>
   );
 }
@@ -229,6 +249,32 @@ const styles = StyleSheet.create({
     color: '#1a1404',
     fontSize: 10,
     fontWeight: '800',
+  },
+  modeBar: {
+    position: 'absolute',
+    bottom: 40,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    backgroundColor: 'rgba(10,12,10,0.78)',
+    borderRadius: 999,
+    padding: 4,
+    gap: 4,
+  },
+  modeChip: {
+    borderRadius: 999,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  modeChipOn: {
+    backgroundColor: '#F0B429',
+  },
+  modeText: {
+    color: 'rgba(255,255,255,0.78)',
+    fontWeight: '700',
+    fontSize: 12,
+  },
+  modeTextOn: {
+    color: '#1a1404',
   },
   attrib: {
     position: 'absolute',

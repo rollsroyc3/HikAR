@@ -325,7 +325,9 @@ export function HikARScreen() {
           pois={pack.pois}
           enabledCategories={enabledCategories}
           carPin={carPin}
+          mapMode={settings.mapMode}
           focus={mapFocus}
+          onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
           onSelectPoi={openPoiFromList}
           onDropCar={() => {
             const next = carPin || !fix ? null : { latitude: fix.latitude, longitude: fix.longitude };
