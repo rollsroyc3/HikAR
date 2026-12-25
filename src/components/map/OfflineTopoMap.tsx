@@ -54,6 +54,7 @@ interface OfflineTopoMapProps {
   onMapModeChange: (mode: MapMode) => void;
   onSelectPoi: (poi: PointOfInterest) => void;
   onClearSelection?: () => void;
+  onOpenFilters: () => void;
   onDropCar: () => void;
   onClearCar: () => void;
   onClose: () => void;
@@ -75,6 +76,7 @@ export function OfflineTopoMap({
   onMapModeChange,
   onSelectPoi,
   onClearSelection,
+  onOpenFilters,
   onDropCar,
   onClearCar,
   onClose,
@@ -379,6 +381,15 @@ export function OfflineTopoMap({
       <Pressable
         style={[
           styles.cameraButton,
+          { bottom: hud.cameraBottom, left: 16 },
+        ]}
+        onPress={onOpenFilters}
+      >
+        <Text style={styles.cameraButtonText}>Filters</Text>
+      </Pressable>
+      <Pressable
+        style={[
+          styles.cameraButton,
           { bottom: hud.cameraBottom, right: hud.cameraRight },
         ]}
         onPress={onClose}
@@ -546,7 +557,7 @@ const styles = StyleSheet.create({
   },
   attrib: {
     position: 'absolute',
-    left: 16,
+    left: 114,
     right: 114,
     textAlign: 'center',
     color: 'rgba(255,255,255,0.7)',

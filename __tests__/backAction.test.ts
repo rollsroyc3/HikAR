@@ -63,6 +63,13 @@ describe('Android back navigation', () => {
     ).toBe('close-map');
   });
 
+  it('closes map filters before leaving map view', () => {
+    expect(
+      resolveBackAction({ ...bare, mapOpen: true, settingsOpen: true }),
+    ).toBe('close-settings');
+    expect(resolveBackAction({ ...bare, mapOpen: true })).toBe('close-map');
+  });
+
   it('exits only from the bare camera view', () => {
     expect(resolveBackAction(bare)).toBe('exit');
   });

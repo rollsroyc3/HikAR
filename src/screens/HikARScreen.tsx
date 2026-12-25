@@ -439,6 +439,7 @@ export function HikARScreen() {
             setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
           }}
           onClearSelection={() => setMapSelectedPoi(null)}
+          onOpenFilters={() => setSettingsOpen(true)}
           onDropCar={() => {
             if (!fix) {
               return;
@@ -543,7 +544,15 @@ export function HikARScreen() {
         }}
         onChange={persistSettings}
         onClose={() => setSettingsOpen(false)}
-        onSelectPoi={openPoiFromList}
+        onSelectPoi={(poi) => {
+          setSettingsOpen(false);
+          if (mapOpen) {
+            setMapSelectedPoi(poi);
+            setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
+            return;
+          }
+          openPoiFromList(poi);
+        }}
         onOpenAlign={() => {
           setSettingsOpen(false);
           setAlignOpen(true);
