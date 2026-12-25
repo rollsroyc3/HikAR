@@ -4,7 +4,13 @@ import { pitchDegrees } from '../src/geo/pitch';
 import { magneticToTrue } from '../src/geo/declination';
 import { smoothHeading } from '../src/geo/smoothing';
 import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
-import { boxesIntersect, declutterMarkers, markerBox } from '../src/ar/declutter';
+import {
+  boxesIntersect,
+  declutterMarkers,
+  LaidOutMarker,
+  markerBox,
+  suppressBlockedLeaders,
+} from '../src/ar/declutter';
 import {
   edgeBoxesOverlap,
   edgeIndicatorBox,
@@ -602,6 +608,45 @@ describe('behind-ridge chip stacks', () => {
     if (ys.length >= 2) {
       expect(ys[ys.length - 1] - ys[0]).toBeLessThanOrEqual(3 * 34);
     }
+  });
+});
+
+describe('leader anchor occlusion', () => {
+  const label = (
+    id: string,
+    x: number,
+    y: number,
+    anchorX: number,
+    anchorY: number,
+    showLeader: boolean,
+  ): LaidOutMarker => ({
+    id,
+    kind: 'label',
+    anchorX,
+    anchorY,
+    x,
+    y,
+    showLeader,
+  });
+
+  it('suppresses a leader whose anchor sits inside another badge and keeps an open leader', () => {
+    const hillforest = label('hillforest', 200, 300, 200, 300, false);
+    const blocked = label('veraestau', 200, 248, 200, 300, true);
+    const open = label('open-ridge', 80, 180, 80, 240, true);
+
+    const laidOut = suppressBlockedLeaders([hillforest, blocked, open]);
+
+    expect(laidOut.find((marker) => marker.id === 'veraestau')?.showLeader).toBe(false);
+    expect(laidOut.find((marker) => marker.id === 'open-ridge')?.showLeader).toBe(true);
+    expect(laidOut.find((marker) => marker.id === 'hillforest')?.showLeader).toBe(false);
+  });
+
+  it('suppresses a leader whose anchor sits within 4 px of another badge', () => {
+    const hillforest = label('hillforest', 200, 300, 200, 300, false);
+    const box = markerBox(hillforest);
+    const near = label('veraestau', 200, 248, box.right + 3, 300, true);
+
+    expect(suppressBlockedLeaders([hillforest, near])[1].showLeader).toBe(false);
   });
 });
 

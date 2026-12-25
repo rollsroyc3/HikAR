@@ -62,18 +62,20 @@ export function PoiBadge({
 
   return (
     <>
-      <View
-        pointerEvents="none"
-        style={[
-          styles.anchor,
-          {
-            left: layout.anchorX - 3,
-            top: layout.anchorY - 3,
-            backgroundColor: CATEGORY_COLORS[item.poi.category],
-            opacity: dimmed ? 0.35 : 0.9,
-          },
-        ]}
-      />
+      {layout.showLeader ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.anchor,
+            {
+              left: layout.anchorX - 3,
+              top: layout.anchorY - 3,
+              backgroundColor: CATEGORY_COLORS[item.poi.category],
+              opacity: dimmed ? 0.35 : 0.9,
+            },
+          ]}
+        />
+      ) : null}
       <Pressable
         onPress={() => onPress(item)}
         style={[
@@ -112,7 +114,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 14,
-    backgroundColor: 'rgba(10,12,10,0.72)',
+    backgroundColor: 'rgba(10,12,10,0.88)',
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.16)',
   },

@@ -9,6 +9,7 @@ export const CHIP_GAP = 6;
 export const MAX_LABELS_PER_CLUSTER = 2;
 export const MAX_CHIP_STACK = 3;
 export const CLUSTER_RADIUS_PX = 54;
+export const LEADER_ANCHOR_MARGIN_PX = 4;
 
 export type MarkerKind = 'label' | 'dot' | 'cluster';
 
@@ -281,6 +282,37 @@ export function declutterMarkers(
   );
 }
 
+function expandBox(box: MarkerBox, margin: number): MarkerBox {
+  return {
+    left: box.left - margin,
+    top: box.top - margin,
+    right: box.right + margin,
+    bottom: box.bottom + margin,
+  };
+}
+
+export function leaderAnchorOccluded(
+  marker: LaidOutMarker,
+  others: LaidOutMarker[],
+  margin = LEADER_ANCHOR_MARGIN_PX,
+): boolean {
+  return others.some((other) => {
+    if (other.id === marker.id) {
+      return false;
+    }
+    if (other.kind !== 'label' && other.kind !== 'cluster') {
+      return false;
+    }
+    const box = expandBox(markerBox(other), margin);
+    return (
+      marker.anchorX >= box.left &&
+      marker.anchorX <= box.right &&
+      marker.anchorY >= box.top &&
+      marker.anchorY <= box.bottom
+    );
+  });
+}
+
 function leaderHitsMarker(marker: LaidOutMarker, other: LaidOutMarker): boolean {
   if (marker.id === other.id) {
     return false;
@@ -293,12 +325,14 @@ function leaderHitsMarker(marker: LaidOutMarker, other: LaidOutMarker): boolean 
   return lineLeft < box.right && lineRight > box.left && top < box.bottom && bottom > box.top;
 }
 
-function suppressBlockedLeaders(markers: LaidOutMarker[]): LaidOutMarker[] {
+export function suppressBlockedLeaders(markers: LaidOutMarker[]): LaidOutMarker[] {
   return markers.map((marker) => {
     if (!marker.showLeader) {
       return marker;
     }
-    const blocked = markers.some((other) => leaderHitsMarker(marker, other));
+    const blocked =
+      leaderAnchorOccluded(marker, markers) ||
+      markers.some((other) => leaderHitsMarker(marker, other));
     return blocked ? { ...marker, showLeader: false } : marker;
   });
 }
