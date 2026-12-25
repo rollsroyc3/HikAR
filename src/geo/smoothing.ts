@@ -20,3 +20,11 @@ export function smoothScalar(
 ): number {
   return previous + (sample - previous) * alpha;
 }
+
+export function applyDeadband(
+  previous: number,
+  sample: number,
+  deadband: number,
+): number {
+  return Math.abs(sample - previous) < deadband ? previous : sample;
+}

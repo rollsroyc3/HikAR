@@ -2,7 +2,12 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { ProjectedPoi, UnitsSystem } from '../../types';
-import { formatBearing, formatDistance, formatElevationDelta } from '../../geo/units';
+import {
+  formatBearing,
+  formatDistance,
+  formatElevationAbsolute,
+  formatElevationDelta,
+} from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CATEGORY_LABELS } from '../../types';
 
@@ -40,7 +45,10 @@ export function PoiDetailSheet({
       </View>
       <View style={styles.stats}>
         <Stat label="Distance" value={formatDistance(item.distanceMeters, units)} />
-        <Stat label="Elevation" value={formatElevationDelta(item.elevationDeltaMeters, units)} />
+        <Stat
+          label="Elev Δ"
+          value={`${formatElevationAbsolute(item.elevationMeters, units)} (${formatElevationDelta(item.elevationDeltaMeters, units)})`}
+        />
         <Stat label="Bearing" value={formatBearing(item.bearingDeg)} />
       </View>
       <Text style={styles.status}>

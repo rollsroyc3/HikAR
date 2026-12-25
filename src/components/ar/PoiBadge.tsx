@@ -4,46 +4,119 @@ import { ProjectedPoi, UnitsSystem } from '../../types';
 import { formatDistance, formatElevationDelta } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CATEGORY_COLORS } from '../../types';
+import { LaidOutMarker } from '../../ar/declutter';
 
 interface PoiBadgeProps {
-  item: ProjectedPoi;
+  layout: LaidOutMarker;
   units: UnitsSystem;
+  selected?: boolean;
+  dimmed?: boolean;
   onPress: (item: ProjectedPoi) => void;
 }
 
-export function PoiBadge({ item, units, onPress }: PoiBadgeProps) {
-  if (!item.visible) {
+export function PoiBadge({
+  layout,
+  units,
+  selected = false,
+  dimmed = false,
+  onPress,
+}: PoiBadgeProps) {
+  const item = layout.item;
+  if (!item) {
+    return null;
+  }
+
+  if (layout.kind === 'dot' || !item.visible) {
     return (
-      <Pressable
-        onPress={() => onPress(item)}
-        style={[styles.dotWrap, { left: item.x - 8, top: item.y - 8 }]}
-      >
-        <View
+      <>
+        {layout.showLeader && (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.leader,
+              {
+                left: layout.anchorX,
+                top: Math.min(layout.y, layout.anchorY),
+                height: Math.abs(layout.anchorY - layout.y),
+              },
+            ]}
+          />
+        )}
+        <Pressable
+          onPress={() => onPress(item)}
+          hitSlop={10}
           style={[
-            styles.dot,
-            { backgroundColor: CATEGORY_COLORS[item.poi.category] },
+            styles.dotWrap,
+            {
+              left: layout.x - 14,
+              top: layout.y - 14,
+              opacity: dimmed ? 0.38 : 1,
+            },
           ]}
-        />
-      </Pressable>
+        >
+          <View
+            style={[
+              styles.dot,
+              { backgroundColor: CATEGORY_COLORS[item.poi.category] },
+              selected && styles.dotSelected,
+            ]}
+          />
+        </Pressable>
+      </>
     );
   }
 
   return (
-    <Pressable
-      onPress={() => onPress(item)}
-      style={[styles.badge, { left: item.x - 78, top: item.y - 18 }]}
-    >
-      <CategoryIcon category={item.poi.category} size={14} />
-      <View style={styles.copy}>
-        <Text style={styles.name} numberOfLines={1}>
-          {item.poi.name}
-        </Text>
-        <Text style={styles.meta}>
-          {formatDistance(item.distanceMeters, units)} ·{' '}
-          {formatElevationDelta(item.elevationDeltaMeters, units)}
-        </Text>
-      </View>
-    </Pressable>
+    <>
+      <View
+        pointerEvents="none"
+        style={[
+          styles.anchor,
+          {
+            left: layout.anchorX - 3,
+            top: layout.anchorY - 3,
+            backgroundColor: CATEGORY_COLORS[item.poi.category],
+            opacity: dimmed ? 0.35 : 0.9,
+          },
+        ]}
+      />
+      {layout.showLeader && (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.leader,
+            {
+              left: layout.anchorX,
+              top: Math.min(layout.y + 20, layout.anchorY),
+              height: Math.abs(layout.anchorY - (layout.y + 20)),
+            },
+          ]}
+        />
+      )}
+      <Pressable
+        onPress={() => onPress(item)}
+        style={[
+          styles.badge,
+          {
+            left: layout.x - 84,
+            top: layout.y - 20,
+            opacity: dimmed ? 0.42 : 1,
+          },
+          selected && styles.badgeSelected,
+        ]}
+      >
+        <CategoryIcon category={item.poi.category} size={14} />
+        <View style={styles.copy}>
+          <Text style={styles.name} numberOfLines={1}>
+            {item.poi.name}
+          </Text>
+          <Text style={styles.meta}>
+            {formatDistance(item.distanceMeters, units)} ·{' '}
+            {formatElevationDelta(item.elevationDeltaMeters, units)}
+          </Text>
+        </View>
+      </Pressable>
+    </>
   );
 }
 
@@ -62,6 +135,12 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.16)',
   },
+  badgeSelected: {
+    borderWidth: 2,
+    borderColor: '#F0B429',
+    backgroundColor: 'rgba(18,16,8,0.88)',
+    transform: [{ scale: 1.04 }],
+  },
   copy: {
     flex: 1,
   },
@@ -77,8 +156,8 @@ const styles = StyleSheet.create({
   },
   dotWrap: {
     position: 'absolute',
-    width: 16,
-    height: 16,
+    width: 28,
+    height: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -87,5 +166,24 @@ const styles = StyleSheet.create({
     height: 6,
     borderRadius: 3,
     opacity: 0.7,
+  },
+  dotSelected: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    opacity: 1,
+    borderWidth: 2,
+    borderColor: '#F0B429',
+  },
+  anchor: {
+    position: 'absolute',
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  leader: {
+    position: 'absolute',
+    width: 1,
+    backgroundColor: 'rgba(255,255,255,0.55)',
   },
 });

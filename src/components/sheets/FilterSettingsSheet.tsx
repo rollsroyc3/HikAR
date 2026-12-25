@@ -129,6 +129,17 @@ export function FilterSettingsSheet({
           </Pressable>
         </View>
 
+        <View style={styles.row}>
+          <View>
+            <Text style={styles.rowLabel}>Hide behind-ridge</Text>
+            <Text style={styles.hint}>Show only landmarks with a clear line of sight</Text>
+          </View>
+          <Switch
+            value={settings.hideBehindRidge}
+            onValueChange={(hideBehindRidge) => onChange({ ...settings, hideBehindRidge })}
+          />
+        </View>
+
         <Pressable style={styles.alignButton} onPress={onOpenAlign}>
           <Text style={styles.alignText}>Tap to Align compass</Text>
         </Pressable>

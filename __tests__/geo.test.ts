@@ -3,6 +3,10 @@ import { bearingDegrees, distanceMeters } from '../src/geo/haversine';
 import { pitchDegrees } from '../src/geo/pitch';
 import { magneticToTrue } from '../src/geo/declination';
 import { smoothHeading } from '../src/geo/smoothing';
+import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
+import { declutterMarkers } from '../src/ar/declutter';
+import { formatElevationDelta } from '../src/geo/units';
+import { ProjectedPoi } from '../src/types';
 import { applyHeadingOffset, headingOffsetToAlign } from '../src/geo/align';
 import { lookupElevation, resolveElevation } from '../src/geo/dem';
 import { checkLineOfSight } from '../src/geo/los';
@@ -182,5 +186,109 @@ describe('PackManager', () => {
         manualPackId: 'red-river-gorge',
       }).manifest.id,
     ).toBe('red-river-gorge');
+  });
+});
+
+function fakeProjected(
+  id: string,
+  x: number,
+  y: number,
+  extras: Partial<ProjectedPoi> = {},
+): ProjectedPoi {
+  return {
+    distanceMeters: extras.distanceMeters ?? 800,
+    bearingDeg: 40,
+    pitchDeg: 0,
+    elevationMeters: 150,
+    elevationDeltaMeters: -20,
+    visible: extras.visible ?? true,
+    onScreen: true,
+    x,
+    y,
+    edgeAngleDeg: 0,
+    ...extras,
+    poi: extras.poi ?? {
+      id,
+      name: id,
+      category: 'trailhead',
+      latitude: 39.08,
+      longitude: -84.85,
+      notability: 3,
+      note: '',
+    },
+  };
+}
+
+describe('marker decluttering', () => {
+  it('staggers overlapping labels and collapses the rest into a +N pill', () => {
+    const items = [
+      fakeProjected('lawrenceburg-trailhead', 200, 300, {
+        poi: { id: 'lawrenceburg-trailhead', name: 'Lawrenceburg Trailhead', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('vevay', 208, 306, {
+        poi: { id: 'vevay', name: 'Vevay', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+      fakeProjected('nearby-a', 214, 298, {
+        poi: { id: 'nearby-a', name: 'Nearby A', category: 'parking', latitude: 39.08, longitude: -84.85, notability: 2, note: '' },
+      }),
+      fakeProjected('nearby-b', 196, 310, {
+        poi: { id: 'nearby-b', name: 'Nearby B', category: 'water', latitude: 39.08, longitude: -84.85, notability: 2, note: '' },
+      }),
+    ];
+
+    const laidOut = declutterMarkers(items);
+    const labels = laidOut.filter((marker) => marker.kind === 'label');
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+
+    expect(labels).toHaveLength(2);
+    expect(labels.some((marker) => marker.showLeader)).toBe(true);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].clusterItems).toHaveLength(2);
+    expect(Math.abs(labels[0].y - labels[1].y)).toBeGreaterThan(30);
+  });
+
+  it('hides behind-ridge markers when requested', () => {
+    const items = [
+      fakeProjected('visible', 120, 240, { visible: true }),
+      fakeProjected('hidden', 260, 240, { visible: false }),
+    ];
+    expect(declutterMarkers(items, { hideBehindRidge: true })).toHaveLength(1);
+    expect(declutterMarkers(items, { hideBehindRidge: false }).some((m) => m.kind === 'dot')).toBe(true);
+  });
+});
+
+describe('adaptive smoothing', () => {
+  it('holds steady through micro-tremor and tracks a real pan', () => {
+    const filter = createHeadingFilter();
+    let t = 0;
+    let value = filter.filter(350, t);
+    for (let i = 0; i < 8; i++) {
+      t += 50;
+      value = filter.filter(i % 2 === 0 ? 350.15 : 349.9, t);
+    }
+    expect(Math.abs(value - 350) < 0.4 || value > 349.5 || value < 0.5).toBe(true);
+
+    for (let i = 0; i < 10; i++) {
+      t += 50;
+      value = filter.filter(20, t);
+    }
+    const delta = Math.min(Math.abs(value - 20), 360 - Math.abs(value - 20));
+    expect(delta).toBeLessThan(6);
+  });
+
+  it('smooths scalar pitch without jumping to each sample', () => {
+    const filter = new OneEuroFilter({ minCutoff: 1, beta: 0.02, deadband: 0.1 });
+    const first = filter.filter(0, 0);
+    const second = filter.filter(4, 50);
+    expect(first).toBe(0);
+    expect(second).toBeGreaterThan(0);
+    expect(second).toBeLessThan(4);
+  });
+});
+
+describe('elevation delta labeling', () => {
+  it('states that the delta is relative to the hiker', () => {
+    expect(formatElevationDelta(-82.6, 'imperial')).toContain('vs. you');
+    expect(formatElevationDelta(-82.6, 'imperial')).toContain('−271 ft');
   });
 });

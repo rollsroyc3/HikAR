@@ -25,10 +25,18 @@ export function formatDistance(meters: number, units: UnitsSystem): string {
 export function formatElevationDelta(meters: number, units: UnitsSystem): string {
   const sign = meters > 0 ? '+' : meters < 0 ? '−' : '';
   const abs = Math.abs(meters);
+  const value =
+    units === 'metric'
+      ? `${sign}${Math.round(abs)} m`
+      : `${sign}${Math.round(abs * METERS_TO_FEET)} ft`;
+  return `${value} vs. you`;
+}
+
+export function formatElevationAbsolute(meters: number, units: UnitsSystem): string {
   if (units === 'metric') {
-    return `${sign}${Math.round(abs)} m`;
+    return `${Math.round(meters)} m`;
   }
-  return `${sign}${Math.round(abs * METERS_TO_FEET)} ft`;
+  return `${Math.round(meters * METERS_TO_FEET)} ft`;
 }
 
 export function formatBearing(bearingDeg: number): string {

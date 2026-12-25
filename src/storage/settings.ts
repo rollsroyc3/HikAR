@@ -15,6 +15,7 @@ export interface AppSettings {
   showDebug: boolean;
   enableDevPacks: boolean;
   packSelection: 'auto' | string;
+  hideBehindRidge: boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -26,6 +27,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showDebug: false,
   enableDevPacks: false,
   packSelection: 'auto',
+  hideBehindRidge: false,
 };
 
 export async function loadSettings(): Promise<AppSettings> {

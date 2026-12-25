@@ -4,7 +4,7 @@ import { DeviceOrientation } from '../types';
 import { magneticToTrue } from '../geo/declination';
 import { applyHeadingOffset } from '../geo/align';
 import { fuseUprightOrientation, Vec3 } from '../geo/orientation';
-import { smoothHeading, smoothScalar } from '../geo/smoothing';
+import { createHeadingFilter, createPitchFilter } from '../geo/oneEuro';
 
 interface UseOrientationOptions {
   declinationDeg: number;
@@ -27,6 +27,8 @@ export function useOrientation({
   const magRef = useRef<Vec3 | null>(null);
   const headingRef = useRef(mockHeadingDeg ?? 0);
   const pitchRef = useRef(0);
+  const headingFilter = useRef(createHeadingFilter());
+  const pitchFilter = useRef(createPitchFilter());
 
   useEffect(() => {
     if (mockHeadingDeg != null) {
@@ -72,12 +74,12 @@ export function useOrientation({
           return;
         }
 
-        headingRef.current = smoothHeading(
-          headingRef.current,
+        const now = Date.now();
+        headingRef.current = headingFilter.current.filter(
           fused.magneticHeadingDeg,
-          0.18,
+          now,
         );
-        pitchRef.current = smoothScalar(pitchRef.current, fused.pitchDeg, 0.22);
+        pitchRef.current = pitchFilter.current.filter(fused.pitchDeg, now);
 
         const trueHeading = magneticToTrue(headingRef.current, declinationDeg);
         setOrientation({

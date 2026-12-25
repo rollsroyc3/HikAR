@@ -11,6 +11,8 @@ import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
 import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
+import { declutterMarkers } from '../ar/declutter';
+import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
 import { useLocation } from '../sensors/useLocation';
 import { useOrientation } from '../sensors/useOrientation';
 import {
@@ -30,6 +32,7 @@ import { CompassTape } from '../components/ar/CompassTape';
 import { StatusPill } from '../components/ar/StatusPill';
 import { PoiBadge } from '../components/ar/PoiBadge';
 import { EdgeIndicator } from '../components/ar/EdgeIndicator';
+import { ClusterPill } from '../components/ar/ClusterPill';
 import { TapToAlign } from '../components/ar/TapToAlign';
 import { PoiDetailSheet } from '../components/sheets/PoiDetailSheet';
 import { FilterSettingsSheet } from '../components/sheets/FilterSettingsSheet';
@@ -47,6 +50,7 @@ export function HikARScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
+  const [expandedClusterId, setExpandedClusterId] = useState<string | null>(null);
   const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
   const [size, setSize] = useState({ width: 390, height: 844 });
 
@@ -133,6 +137,18 @@ export function HikARScreen() {
     enabledCategories,
   ]);
 
+  const smoothed = useSmoothedMarkers(projected);
+
+  const laidOut = useMemo(
+    () =>
+      declutterMarkers(smoothed, {
+        selectedId: selected?.poi.id ?? null,
+        expandedClusterId,
+        hideBehindRidge: settings.hideBehindRidge,
+      }),
+    [smoothed, selected?.poi.id, expandedClusterId, settings.hideBehindRidge],
+  );
+
   const nearby = useMemo(() => {
     if (!fix) {
       return [];
@@ -195,22 +211,62 @@ export function HikARScreen() {
             />
           </View>
 
-          {projected.map((item) =>
-            item.onScreen ? (
+          {selected && !settingsOpen && !alignOpen && (
+            <Pressable
+              style={StyleSheet.absoluteFill}
+              onPress={() => setSelected(null)}
+            />
+          )}
+
+          {laidOut.map((layout) =>
+            layout.kind === 'cluster' ? (
+              <ClusterPill
+                key={layout.id}
+                layout={layout}
+                expanded={expandedClusterId === layout.id}
+                onPress={(cluster) =>
+                  setExpandedClusterId((current) =>
+                    current === cluster.id ? null : cluster.id,
+                  )
+                }
+              />
+            ) : layout.item ? (
               <PoiBadge
-                key={item.poi.id}
-                item={item}
+                key={layout.id}
+                layout={layout}
                 units={settings.units}
+                selected={selected?.poi.id === layout.item.poi.id}
+                dimmed={Boolean(selected && selected.poi.id !== layout.item.poi.id)}
                 onPress={openPoi}
               />
-            ) : (
-              <EdgeIndicator key={item.poi.id} item={item} onPress={openPoi} />
-            ),
+            ) : null,
           )}
+
+          {smoothed
+            .filter((item) => !item.onScreen)
+            .map((item) => (
+              <EdgeIndicator key={item.poi.id} item={item} onPress={openPoi} />
+            ))}
 
           <View style={[styles.bottomChrome, { paddingBottom: insets.bottom + 16 }]}>
             <Pressable style={styles.chromeButton} onPress={() => setSettingsOpen(true)}>
               <Text style={styles.chromeText}>Filters</Text>
+            </Pressable>
+            <Pressable
+              style={[
+                styles.chromeButton,
+                settings.hideBehindRidge && styles.chromeButtonOn,
+              ]}
+              onPress={() =>
+                persistSettings({
+                  ...settings,
+                  hideBehindRidge: !settings.hideBehindRidge,
+                })
+              }
+            >
+              <Text style={styles.chromeText}>
+                {settings.hideBehindRidge ? 'LOS only' : 'All ridges'}
+              </Text>
             </Pressable>
             <Pressable
               style={styles.chromeButton}
@@ -342,6 +398,9 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     paddingHorizontal: 16,
     paddingVertical: 10,
+  },
+  chromeButtonOn: {
+    backgroundColor: 'rgba(240,180,41,0.38)',
   },
   chromeText: {
     color: '#fff',
