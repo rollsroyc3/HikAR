@@ -1,12 +1,20 @@
-import React from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSwipeDismiss } from '../../gestures/useSwipeDismiss';
+import React, { useRef } from 'react';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProjectedPoi, UnitsSystem } from '../../types';
 import { clusterPickerRows } from '../../ar/clusterPicker';
 import { formatDistance } from '../../geo/units';
 import { bottomOverlayPadding } from '../../layout/safeArea';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { useAnimatedBottomSheet } from '../../gestures/useAnimatedBottomSheet';
+import { SHEET_BACKDROP_OPACITY } from '../../gestures/sheetMotion';
 
 interface ClusterSheetProps {
   items: ProjectedPoi[] | null;
@@ -17,30 +25,51 @@ interface ClusterSheetProps {
 
 export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetProps) {
   const insets = useSafeAreaInsets();
-  const swipe = useSwipeDismiss(onClose);
-  if (!items || items.length === 0) {
+  const lastItems = useRef<ProjectedPoi[] | null>(items);
+  if (items && items.length > 0) {
+    lastItems.current = items;
+  }
+  const visible = Boolean(items && items.length > 0);
+  const sheet = useAnimatedBottomSheet({
+    visible,
+    onClose,
+  });
+  const presented = visible ? items : lastItems.current;
+  if (!sheet.mounted || !presented || presented.length === 0) {
     return null;
   }
 
-  const rows = clusterPickerRows(items);
+  const rows = clusterPickerRows(presented);
 
   return (
     <View style={styles.backdrop}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
+      <Animated.View
+        style={[
+          styles.backdropFill,
+          {
+            opacity: sheet.backdropOpacity.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, SHEET_BACKDROP_OPACITY],
+            }),
+          },
+        ]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={sheet.requestClose} />
+      </Animated.View>
       <Animated.View
         style={[
           styles.sheet,
           {
             paddingBottom: bottomOverlayPadding(insets.bottom, 16),
-            transform: [{ translateY: swipe.translateY }],
+            transform: [{ translateY: sheet.translateY }],
           },
         ]}
       >
-        <View {...swipe.panHandlers} collapsable={false}>
+        <View {...sheet.panHandlers} collapsable={false}>
           <View style={styles.handle} />
           <View style={styles.header}>
             <Text style={styles.title}>{rows.length} landmarks</Text>
-            <Pressable onPress={onClose}>
+            <Pressable onPress={sheet.requestClose}>
               <Text style={styles.close}>Done</Text>
             </Pressable>
           </View>
@@ -72,7 +101,10 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.28)',
+  },
+  backdropFill: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
   },
   sheet: {
     maxHeight: '62%',

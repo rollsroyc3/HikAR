@@ -1,5 +1,4 @@
 import {
-  MAP_CAMERA_BUTTON_WIDTH,
   MAP_HUD_BUTTON,
   MAP_HUD_GAP,
   MAP_MODE_BAR_HEIGHT,
@@ -10,21 +9,17 @@ import {
 
 describe('map HUD layout', () => {
   it('places the mode switcher at the top and the rail below it', () => {
-    const layout = mapHudLayout({ top: 47, bottom: 34 }, false);
+    const layout = mapHudLayout({ top: 47, bottom: 34 });
     expect(layout.modeBarTop).toBe(55);
     expect(layout.railTop).toBe(55 + MAP_MODE_BAR_HEIGHT + MAP_HUD_GAP);
     expect(layout.railTop).toBeGreaterThan(layout.modeBarTop + MAP_MODE_BAR_HEIGHT);
     expect(layout.railRight).toBe(16);
   });
 
-  it('keeps the selected card beside the Camera button above the navbar', () => {
-    const layout = mapHudLayout({ top: 24, bottom: 0 }, true);
+  it('keeps the Camera button and attribution above the navbar', () => {
+    const layout = mapHudLayout({ top: 24, bottom: 0 });
     expect(layout.cameraBottom).toBeGreaterThanOrEqual(16);
-    expect(layout.selectedCardBottom).toBe(layout.cameraBottom);
-    expect(layout.selectedCardRight).toBe(
-      layout.cameraRight + MAP_CAMERA_BUTTON_WIDTH + MAP_HUD_GAP,
-    );
-    expect(layout.attributionBottom).toBeGreaterThan(layout.selectedCardBottom);
+    expect(layout.attributionBottom).toBeGreaterThan(layout.cameraBottom);
     expect(MAP_HUD_BUTTON).toBe(40);
   });
 });

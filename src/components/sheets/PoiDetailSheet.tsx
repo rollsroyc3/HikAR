@@ -1,10 +1,16 @@
-import React from 'react';
-import { Animated, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useSwipeDismiss } from '../../gestures/useSwipeDismiss';
+import React, { useRef } from 'react';
+import {
+  Animated,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
-import { ProjectedPoi, UnitsSystem } from '../../types';
+import { UnitsSystem } from '../../types';
 import {
   formatBearing,
   formatDistance,
@@ -13,78 +19,129 @@ import {
 } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CATEGORY_LABELS } from '../../types';
+import { PoiDetailModel, formatPoiDetailDistance } from '../../ar/poiDetail';
+import { useAnimatedBottomSheet } from '../../gestures/useAnimatedBottomSheet';
+import { SHEET_BACKDROP_OPACITY } from '../../gestures/sheetMotion';
 
 interface PoiDetailSheetProps {
-  item: ProjectedPoi | null;
+  item: PoiDetailModel | null;
   units: UnitsSystem;
+  primaryActionLabel: string;
   onClose: () => void;
-  onShowOnMap: (item: ProjectedPoi) => void;
+  onPrimaryAction: (item: PoiDetailModel) => void;
 }
 
 export function PoiDetailSheet({
   item,
   units,
+  primaryActionLabel,
   onClose,
-  onShowOnMap,
+  onPrimaryAction,
 }: PoiDetailSheetProps) {
   const insets = useSafeAreaInsets();
-  const swipe = useSwipeDismiss(onClose);
+  const lastItem = useRef<PoiDetailModel | null>(item);
+  if (item) {
+    lastItem.current = item;
+  }
+  const sheet = useAnimatedBottomSheet({
+    visible: item != null,
+    onClose,
+  });
+  const presented = item ?? lastItem.current;
 
-  if (!item) {
+  if (!sheet.mounted || !presented) {
     return null;
   }
 
-  const coords = `${item.poi.latitude.toFixed(5)}, ${item.poi.longitude.toFixed(5)}`;
+  const coords = `${presented.poi.latitude.toFixed(5)}, ${presented.poi.longitude.toFixed(5)}`;
 
   return (
-    <Animated.View
-      style={[
-        styles.sheet,
-        {
-          paddingBottom: bottomOverlayPadding(insets.bottom, 16),
-          transform: [{ translateY: swipe.translateY }],
-        },
-      ]}
-    >
-      <View {...swipe.panHandlers} collapsable={false}>
-        <View style={styles.handle} />
-        <View style={styles.header}>
-          <CategoryIcon category={item.poi.category} size={22} />
-          <View style={styles.headerCopy}>
-            <Text style={styles.name}>{item.poi.name}</Text>
-            <Text style={styles.category}>{CATEGORY_LABELS[item.poi.category]}</Text>
+    <View style={styles.overlay} pointerEvents="box-none">
+      <Animated.View
+        style={[
+          styles.backdrop,
+          {
+            opacity: sheet.backdropOpacity.interpolate({
+              inputRange: [0, 1],
+              outputRange: [0, SHEET_BACKDROP_OPACITY],
+            }),
+          },
+        ]}
+      >
+        <Pressable style={StyleSheet.absoluteFill} onPress={sheet.requestClose} />
+      </Animated.View>
+      <Animated.View
+        style={[
+          styles.sheet,
+          {
+            paddingBottom: bottomOverlayPadding(insets.bottom, 16),
+            transform: [{ translateY: sheet.translateY }],
+          },
+        ]}
+      >
+        <View {...sheet.panHandlers} collapsable={false}>
+          <View style={styles.handle} />
+          <View style={styles.header}>
+            <CategoryIcon category={presented.poi.category} size={22} />
+            <View style={styles.headerCopy}>
+              <Text style={styles.name}>{presented.poi.name}</Text>
+              <Text style={styles.category}>
+                {CATEGORY_LABELS[presented.poi.category]}
+              </Text>
+            </View>
+            <Pressable onPress={sheet.requestClose} style={styles.close}>
+              <Text style={styles.closeText}>✕</Text>
+            </Pressable>
           </View>
-          <Pressable onPress={onClose} style={styles.close}>
-            <Text style={styles.closeText}>✕</Text>
+        </View>
+        <View style={styles.stats}>
+          <Stat
+            label="Distance"
+            value={formatPoiDetailDistance(presented.distanceMeters, (meters) =>
+              formatDistance(meters, units),
+            )}
+          />
+          <Stat
+            label="Elev Δ"
+            value={
+              presented.elevationDeltaMeters == null
+                ? formatElevationAbsolute(presented.elevationMeters, units)
+                : `${formatElevationAbsolute(presented.elevationMeters, units)} (${formatElevationDelta(presented.elevationDeltaMeters, units)})`
+            }
+          />
+          <Stat
+            label="Bearing"
+            value={
+              presented.bearingDeg == null ? '—' : formatBearing(presented.bearingDeg)
+            }
+          />
+        </View>
+        <Text style={styles.status}>
+          {presented.visible == null
+            ? 'Location needed for visibility'
+            : presented.visible
+              ? 'Visible from here'
+              : 'Behind ridge / terrain'}
+        </Text>
+        <ScrollView style={styles.noteScroll} nestedScrollEnabled>
+          <Text style={styles.note}>{presented.poi.note}</Text>
+        </ScrollView>
+        <View style={styles.actions}>
+          <Pressable
+            style={styles.primary}
+            onPress={() => onPrimaryAction(presented)}
+          >
+            <Text style={styles.primaryText}>{primaryActionLabel}</Text>
+          </Pressable>
+          <Pressable
+            style={styles.secondary}
+            onPress={() => Clipboard.setString(coords)}
+          >
+            <Text style={styles.secondaryText}>Copy Coords</Text>
           </Pressable>
         </View>
-      </View>
-      <View style={styles.stats}>
-        <Stat label="Distance" value={formatDistance(item.distanceMeters, units)} />
-        <Stat
-          label="Elev Δ"
-          value={`${formatElevationAbsolute(item.elevationMeters, units)} (${formatElevationDelta(item.elevationDeltaMeters, units)})`}
-        />
-        <Stat label="Bearing" value={formatBearing(item.bearingDeg)} />
-      </View>
-      <Text style={styles.status}>
-        {item.visible ? 'Visible from here' : 'Behind ridge / terrain'}
-      </Text>
-      <ScrollView style={styles.noteScroll} nestedScrollEnabled>
-        <Text style={styles.note}>{item.poi.note}</Text>
-      </ScrollView>
-      <View style={styles.actions}>
-        <Pressable style={styles.primary} onPress={() => onShowOnMap(item)}>
-          <Text style={styles.primaryText}>Show on Map</Text>
-        </Pressable>
-        <Pressable
-          style={styles.secondary}
-          onPress={() => Clipboard.setString(coords)}
-        >
-          <Text style={styles.secondaryText}>Copy Coords</Text>
-        </Pressable>
-      </View>
-    </Animated.View>
+      </Animated.View>
+    </View>
   );
 }
 
@@ -98,11 +155,15 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 const styles = StyleSheet.create({
+  overlay: {
+    ...StyleSheet.absoluteFillObject,
+    justifyContent: 'flex-end',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: '#000',
+  },
   sheet: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
     backgroundColor: 'rgba(12,14,12,0.94)',
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,

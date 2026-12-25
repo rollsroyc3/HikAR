@@ -3,7 +3,6 @@ import { bottomOverlayPadding } from '../layout/safeArea';
 export const MAP_HUD_BUTTON = 40;
 export const MAP_HUD_GAP = 10;
 export const MAP_MODE_BAR_HEIGHT = 40;
-export const MAP_CAMERA_BUTTON_WIDTH = 88;
 export const MAP_HUD_EDGE = 16;
 
 export interface MapHudInsets {
@@ -17,29 +16,19 @@ export interface MapHudLayout {
   railRight: number;
   cameraBottom: number;
   cameraRight: number;
-  selectedCardBottom: number;
-  selectedCardRight: number;
   attributionBottom: number;
 }
 
-export function mapHudLayout(
-  insets: MapHudInsets,
-  selectedCardOpen: boolean,
-): MapHudLayout {
+export function mapHudLayout(insets: MapHudInsets): MapHudLayout {
   const modeBarTop = Math.max(0, insets.top) + 8;
   const cameraBottom = bottomOverlayPadding(insets.bottom, 16);
-  const selectedCardBottom = cameraBottom;
   return {
     modeBarTop,
     railTop: modeBarTop + MAP_MODE_BAR_HEIGHT + MAP_HUD_GAP,
     railRight: MAP_HUD_EDGE,
     cameraBottom,
     cameraRight: MAP_HUD_EDGE,
-    selectedCardBottom,
-    selectedCardRight: MAP_HUD_EDGE + MAP_CAMERA_BUTTON_WIDTH + MAP_HUD_GAP,
-    attributionBottom: selectedCardOpen
-      ? selectedCardBottom + 78
-      : cameraBottom + 44,
+    attributionBottom: cameraBottom + 44,
   };
 }
 

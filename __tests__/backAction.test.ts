@@ -44,6 +44,25 @@ describe('Android back navigation', () => {
     expect(resolveBackAction({ ...bare, mapOpen: true })).toBe('close-map');
   });
 
+  it('dismisses the unified map POI sheet before returning to camera', () => {
+    expect(
+      resolveBackAction({
+        ...bare,
+        mapOpen: true,
+        mapSelectionOpen: true,
+        detailOpen: false,
+      }),
+    ).toBe('clear-map-selection');
+    expect(
+      resolveBackAction({
+        ...bare,
+        mapOpen: true,
+        mapSelectionOpen: false,
+        detailOpen: false,
+      }),
+    ).toBe('close-map');
+  });
+
   it('exits only from the bare camera view', () => {
     expect(resolveBackAction(bare)).toBe('exit');
   });

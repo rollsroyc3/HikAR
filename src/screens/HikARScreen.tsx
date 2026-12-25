@@ -14,6 +14,7 @@ import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
 import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
+import { buildPoiDetail, poiDetailFromProjected } from '../ar/poiDetail';
 import { declutterMarkers } from '../ar/declutter';
 import { layoutEdgeIndicators } from '../ar/edgeIndicators';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
@@ -326,13 +327,6 @@ export function HikARScreen() {
             <CompassTape headingDeg={orientation.headingDeg} />
           </View>
 
-          {selected && !settingsOpen && !alignOpen && (
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              onPress={() => setSelected(null)}
-            />
-          )}
-
           {laidOut.map((layout) => (
             <MarkerLeader key={`leader-${layout.id}`} layout={layout} />
           ))}
@@ -439,15 +433,12 @@ export function HikARScreen() {
           mapMode={settings.mapMode}
           focus={mapFocus}
           selectedPoi={mapSelectedPoi}
-          userElevationM={userElevation}
-          units={settings.units}
           onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
           onSelectPoi={(poi) => {
             setMapSelectedPoi(poi);
             setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
           }}
           onClearSelection={() => setMapSelectedPoi(null)}
-          onOpenDetails={(poi) => openPoiFromList(poi)}
           onDropCar={() => {
             if (!fix) {
               return;
@@ -488,10 +479,31 @@ export function HikARScreen() {
       />
 
       <PoiDetailSheet
-        item={selected}
+        item={
+          mapOpen
+            ? mapSelectedPoi
+              ? buildPoiDetail(mapSelectedPoi, fix, userElevation, pack.dem)
+              : null
+            : selected
+              ? poiDetailFromProjected(selected)
+              : null
+        }
         units={settings.units}
-        onClose={() => setSelected(null)}
-        onShowOnMap={(item) => {
+        primaryActionLabel={mapOpen ? 'View in AR' : 'Show on Map'}
+        onClose={() => {
+          if (mapOpen) {
+            setMapSelectedPoi(null);
+            return;
+          }
+          setSelected(null);
+        }}
+        onPrimaryAction={(item) => {
+          if (mapOpen) {
+            setMapOpen(false);
+            setMapSelectedPoi(null);
+            openPoiFromList(item.poi);
+            return;
+          }
           setSelected(null);
           setMapSelectedPoi(item.poi);
           setMapFocus({

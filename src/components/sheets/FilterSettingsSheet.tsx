@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Animated,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -7,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useAnimatedBottomSheet } from '../../gestures/useAnimatedBottomSheet';
 import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
@@ -88,8 +90,13 @@ export function FilterSettingsSheet({
   onOpenIntro,
 }: FilterSettingsSheetProps) {
   const insets = useSafeAreaInsets();
+  const sheet = useAnimatedBottomSheet({
+    visible,
+    onClose,
+    swipeEnabled: false,
+  });
 
-  if (!visible) {
+  if (!sheet.mounted) {
     return null;
   }
 
@@ -115,10 +122,18 @@ export function FilterSettingsSheet({
   };
 
   return (
-    <View style={[styles.sheet, { paddingTop: Math.max(insets.top, 24) + 12 }]}>
+    <Animated.View
+      style={[
+        styles.sheet,
+        {
+          paddingTop: Math.max(insets.top, 24) + 12,
+          transform: [{ translateY: sheet.translateY }],
+        },
+      ]}
+    >
       <View style={styles.header}>
         <Text style={styles.title}>Filters & Settings</Text>
-        <Pressable onPress={onClose}>
+        <Pressable onPress={sheet.requestClose}>
           <Text style={styles.close}>Done</Text>
         </Pressable>
       </View>
@@ -367,7 +382,7 @@ export function FilterSettingsSheet({
           </>
         )}
       </ScrollView>
-    </View>
+    </Animated.View>
   );
 }
 
