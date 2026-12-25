@@ -4,7 +4,7 @@ Camera-first, offline AR landmark viewfinder for Red River Gorge. HikAR opens st
 
 ## Overview and core features
 
-- Live rear-camera viewfinder with 2D labels placed by true bearing and terrain pitch
+- Live rear-camera viewfinder with 2D labels placed by true bearing and terrain pitch. Opening Filters, a POI sheet, a cluster sheet, or the intro pauses both the camera and the compass/AR overlay; Tap-to-Align stays live.
 - One-Euro smoothing on heading, pitch, and screen position to keep labels steady
 - 2D decluttering, edge indicators, and a `+N` cluster picker for crowded bearings
 - **In sight** / **All nearby** terrain visibility: fresh installs show direct line-of-sight landmarks; All nearby also shows behind-ridge markers

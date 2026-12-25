@@ -10,12 +10,14 @@ interface UseOrientationOptions {
   declinationDeg: number;
   alignOffsetDeg: number;
   mockHeadingDeg?: number;
+  enabled?: boolean;
 }
 
 export function useOrientation({
   declinationDeg,
   alignOffsetDeg,
   mockHeadingDeg,
+  enabled = true,
 }: UseOrientationOptions) {
   const [orientation, setOrientation] = useState<DeviceOrientation>({
     headingDeg: mockHeadingDeg ?? 0,
@@ -31,6 +33,9 @@ export function useOrientation({
   const pitchFilter = useRef(createPitchFilter());
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     if (mockHeadingDeg != null) {
       setOrientation({
         headingDeg: applyHeadingOffset(mockHeadingDeg, alignOffsetDeg),
@@ -39,12 +44,20 @@ export function useOrientation({
         accuracy: 'medium',
       });
     }
-  }, [mockHeadingDeg, alignOffsetDeg]);
+  }, [enabled, mockHeadingDeg, alignOffsetDeg]);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
+
     let motionSub: { remove: () => void } | null = null;
     let magSub: { remove: () => void } | null = null;
     let cancelled = false;
+
+    headingFilter.current.reset();
+    pitchFilter.current.reset();
+    magRef.current = null;
 
     (async () => {
       const motionAvailable = await DeviceMotion.isAvailableAsync();
@@ -100,7 +113,7 @@ export function useOrientation({
       motionSub?.remove();
       magSub?.remove();
     };
-  }, [declinationDeg, alignOffsetDeg]);
+  }, [declinationDeg, alignOffsetDeg, enabled]);
 
   return orientation;
 }
