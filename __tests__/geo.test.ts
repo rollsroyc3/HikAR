@@ -186,10 +186,21 @@ describe('PackManager', () => {
     const aurora = manager.get('aurora-in-test');
     expect(aurora.manifest.isDevPack).toBe(true);
     expect(aurora.manifest.magneticDeclinationDeg).toBe(-5.8);
-    expect(aurora.pois.length).toBe(48);
-    expect(new Set(aurora.pois.map((poi) => poi.id)).size).toBe(48);
+    expect(aurora.pois.length).toBe(47);
+    expect(new Set(aurora.pois.map((poi) => poi.id)).size).toBe(47);
+    expect(aurora.pois.some((poi) => poi.id === 'big-bone-lick')).toBe(false);
     expect(aurora.pois.some((poi) => poi.id === 'cobb-hill')).toBe(true);
     expect(aurora.pois.some((poi) => poi.id === 'hough-lake')).toBe(true);
+    for (const poi of aurora.pois) {
+      expect(poi.longitude).toBeGreaterThanOrEqual(aurora.manifest.boundingBox.west);
+      expect(poi.longitude).toBeLessThanOrEqual(aurora.manifest.boundingBox.east);
+      expect(poi.latitude).toBeGreaterThanOrEqual(aurora.manifest.boundingBox.south);
+      expect(poi.latitude).toBeLessThanOrEqual(aurora.manifest.boundingBox.north);
+      expect(poi.longitude).toBeGreaterThanOrEqual(aurora.dem.west);
+      expect(poi.longitude).toBeLessThanOrEqual(aurora.dem.east);
+      expect(poi.latitude).toBeGreaterThanOrEqual(aurora.dem.south);
+      expect(poi.latitude).toBeLessThanOrEqual(aurora.dem.north);
+    }
     expect(
       aurora.pois
         .filter((poi) => poi.category === 'business')

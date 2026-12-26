@@ -22,6 +22,8 @@ export interface LandmarkCountInput {
 export interface LandmarkCounts {
   packCount: number;
   inRangeCount: number;
+  inRangeTotal: number;
+  matchingCount: number;
   categoryCounts: Record<PoiCategory, number>;
 }
 
@@ -33,7 +35,7 @@ function emptyCategoryCounts(): Record<PoiCategory, number> {
   return counts;
 }
 
-function isInRange(
+function isWithinDistance(
   poi: PointOfInterest,
   input: LandmarkCountInput,
 ): boolean {
@@ -41,11 +43,18 @@ function isInRange(
     return false;
   }
   const distance = distanceMeters(input.user, poi);
-  if (!Number.isFinite(distance) || distance > input.maxDistanceMeters) {
-    return false;
-  }
+  return Number.isFinite(distance) && distance <= input.maxDistanceMeters;
+}
+
+function isVisibleFromUser(
+  poi: PointOfInterest,
+  input: LandmarkCountInput,
+): boolean {
   if (!input.hideBehindRidge) {
     return true;
+  }
+  if (!input.user) {
+    return false;
   }
   const elevationMeters = resolveElevation(
     input.dem,
@@ -64,21 +73,28 @@ function isInRange(
 
 export function countLandmarks(input: LandmarkCountInput): LandmarkCounts {
   const categoryCounts = emptyCategoryCounts();
-  let inRangeCount = 0;
+  let inRangeTotal = 0;
+  let matchingCount = 0;
 
   for (const poi of input.pois) {
-    if (!isInRange(poi, input)) {
+    if (!isWithinDistance(poi, input)) {
+      continue;
+    }
+    inRangeTotal += 1;
+    if (!isVisibleFromUser(poi, input)) {
       continue;
     }
     categoryCounts[poi.category] += 1;
     if (input.enabledCategories.has(poi.category)) {
-      inRangeCount += 1;
+      matchingCount += 1;
     }
   }
 
   return {
     packCount: input.pois.length,
-    inRangeCount,
+    inRangeCount: matchingCount,
+    inRangeTotal,
+    matchingCount,
     categoryCounts,
   };
 }
@@ -88,11 +104,12 @@ export function formatLandmarkRangeSummary(
   maxDistanceLabel: string,
   hasFix: boolean,
 ): string {
-  if (!hasFix) {
+  if (!hasFix || counts.inRangeTotal === 0) {
     return `0 within ${maxDistanceLabel} · ${counts.packCount} in pack`;
   }
-  if (counts.inRangeCount === 0) {
-    return `0 within ${maxDistanceLabel} · ${counts.packCount} in pack`;
+  if (counts.matchingCount === counts.inRangeTotal) {
+    const noun = counts.matchingCount === 1 ? 'landmark' : 'landmarks';
+    return `${counts.matchingCount} ${noun} within ${maxDistanceLabel}`;
   }
-  return `${counts.inRangeCount} of ${counts.packCount} landmarks in range`;
+  return `${counts.matchingCount} of ${counts.inRangeTotal} within ${maxDistanceLabel}`;
 }
