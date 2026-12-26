@@ -12,10 +12,16 @@ import { CategoryIcon } from '../icons/CategoryIcon';
 interface EdgeIndicatorProps {
   indicator: LaidOutEdgeIndicator;
   units: UnitsSystem;
+  dimmed?: boolean;
   onPress: (item: ProjectedPoi) => void;
 }
 
-export function EdgeIndicator({ indicator, units, onPress }: EdgeIndicatorProps) {
+export function EdgeIndicator({
+  indicator,
+  units,
+  dimmed = false,
+  onPress,
+}: EdgeIndicatorProps) {
   const { item, side, x, y } = indicator;
   const tint = CATEGORY_COLORS[item.poi.category];
   const appearance = edgeIndicatorAppearance(item.visible);
@@ -29,7 +35,7 @@ export function EdgeIndicator({ indicator, units, onPress }: EdgeIndicatorProps)
         {
           left: x,
           top: y,
-          opacity: appearance.opacity,
+          opacity: dimmed ? 0.42 : appearance.opacity,
           borderStyle: appearance.borderStyle,
         },
       ]}

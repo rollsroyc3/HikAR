@@ -13,6 +13,7 @@ import { clusterPickerRows } from '../../ar/clusterPicker';
 import { formatDistance } from '../../geo/units';
 import { bottomOverlayPadding } from '../../layout/safeArea';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { useAnimatedBottomSheet } from '../../gestures/useAnimatedBottomSheet';
 import { SHEET_BACKDROP_OPACITY } from '../../gestures/sheetMotion';
 
@@ -84,10 +85,20 @@ export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetPr
               <CategoryIcon category={row.category} size={16} />
               <View style={styles.copy}>
                 <Text style={styles.name}>{row.name}</Text>
-                <Text style={styles.meta}>
-                  {formatDistance(row.distanceMeters, units)}
-                  {row.behindRidge ? ' · Behind ridge' : ''}
-                </Text>
+                <View style={styles.metaRow}>
+                  <Text style={styles.meta}>
+                    {formatDistance(row.distanceMeters, units)}
+                    {' · '}
+                  </Text>
+                  <ElevationDeltaBadge
+                    deltaMeters={row.elevationDeltaMeters}
+                    units={units}
+                    color="rgba(255,255,255,0.62)"
+                  />
+                  {row.behindRidge ? (
+                    <Text style={styles.meta}> · Behind ridge</Text>
+                  ) : null}
+                </View>
               </View>
             </Pressable>
           ))}
@@ -154,9 +165,14 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 15,
   },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+    flexWrap: 'wrap',
+  },
   meta: {
     color: 'rgba(255,255,255,0.62)',
-    marginTop: 2,
     fontSize: 12,
   },
 });

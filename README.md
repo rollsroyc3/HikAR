@@ -4,13 +4,13 @@ Camera-first, offline AR landmark viewfinder for Red River Gorge. HikAR opens st
 
 ## Overview and core features
 
-- Live rear-camera viewfinder with 2D labels placed by true bearing and terrain pitch
+- Live rear-camera viewfinder with 2D labels placed by true bearing and terrain pitch. Opening Filters, a POI sheet, a cluster sheet, or the intro pauses both the camera and the compass/AR overlay; Tap-to-Align stays live.
 - One-Euro smoothing on heading, pitch, and screen position to keep labels steady
-- 2D decluttering, edge indicators, and a `+N` cluster picker for crowded bearings
+- 2D decluttering, edge indicators, and a `+1` / `+N` cluster picker for crowded bearings. Elevation deltas use a compact rising or falling slope icon instead of `vs. you` text.
 - **In sight** / **All nearby** terrain visibility: fresh installs show direct line-of-sight landmarks; All nearby also shows behind-ridge markers
 - Magnetic declination correction and Tap-to-Align compass calibration
 - First-run intro, then Camera and Location permission prompts
-- Three-tab Filters drawer: **Filters**, **Nearby**, and **Settings**
+- Three-tab Filters drawer: **Filters**, **Nearby**, and **Settings**. The drawer keeps a steady height while you search. With **In sight only**, Nearby lists line-of-sight landmarks first, then a muted **Behind ridges** group so a name search still finds occluded landmarks.
 - MapLibre map with Offline, Topo, and Satellite modes
 - Per-pack offline USGS USTopo caching for zoom 10–15, with a ~0.03° buffer around the pack
 - Drop Car pin, saved on device
@@ -51,7 +51,7 @@ npm run generate:aurora-dem
 
 ## Project layout
 
-- `src/ar` — landmark projection, decluttering, clusters, edge indicators, and filter counts
+- `src/ar` — landmark projection, decluttering, clusters, edge indicators, nearby search, and filter counts
 - `src/geo` — bearing, pitch, DEM lookup, line of sight, and compass math
 - `src/map` — MapLibre styles, offline topo bounds, and map HUD layout
 - `src/packs` — ParkPack loading and the bundled RRG / Aurora packs

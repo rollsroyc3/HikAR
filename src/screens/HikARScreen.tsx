@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   LayoutChangeEvent,
@@ -20,6 +20,12 @@ import { layoutEdgeIndicators } from '../ar/edgeIndicators';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
 import { useLocation } from '../sensors/useLocation';
 import { useOrientation } from '../sensors/useOrientation';
+import {
+  isCameraOverlayModalOpen,
+  isCameraPreviewActive,
+  isOrientationLive,
+  pickLiveOrFrozen,
+} from '../sensors/cameraPause';
 import {
   AppSettings,
   DEFAULT_SETTINGS,
@@ -103,11 +109,22 @@ export function HikARScreen() {
     });
     setPack(next);
   }, [fix, settings.developerMode, settings.enableDevPacks, settings.packSelection]);
+  const cameraOverlayState = {
+    hasCompletedOnboarding: settings.hasCompletedOnboarding,
+    introOpen,
+    settingsOpen,
+    detailOpen: selected != null,
+    clusterOpen: clusterItems != null && clusterItems.length > 0,
+    alignOpen,
+    mapOpen,
+  };
+  const cameraPaused = isCameraOverlayModalOpen(cameraOverlayState);
   const orientation = useOrientation({
     declinationDeg: pack.manifest.magneticDeclinationDeg,
     alignOffsetDeg: alignOffset,
     mockHeadingDeg:
       settings.developerMode && settings.mockLocation ? 196 : undefined,
+    enabled: isOrientationLive(cameraOverlayState),
   });
 
   const enabledCategories = useMemo(
@@ -136,7 +153,7 @@ export function HikARScreen() {
     [size],
   );
 
-  const projected = useMemo(() => {
+  const liveProjected = useMemo(() => {
     if (!fix) {
       return [];
     }
@@ -163,8 +180,17 @@ export function HikARScreen() {
     enabledCategories,
     settings.hideBehindRidge,
   ]);
+  const frozenProjected = useRef(liveProjected);
+  if (!cameraPaused) {
+    frozenProjected.current = liveProjected;
+  }
+  const projected = pickLiveOrFrozen(
+    cameraPaused,
+    liveProjected,
+    frozenProjected.current,
+  );
 
-  const smoothed = useSmoothedMarkers(projected);
+  const smoothed = useSmoothedMarkers(projected, cameraPaused);
 
   const laidOut = useMemo(
     () =>
@@ -225,7 +251,8 @@ export function HikARScreen() {
       dem: pack.dem,
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories: new Set([poi.category]),
-      hideBehindRidge: settings.hideBehindRidge,
+      // Nearby can list behind-ridge landmarks even while In sight is on.
+      hideBehindRidge: false,
     })[0];
     if (rebuilt) {
       openPoi(rebuilt);
@@ -320,7 +347,9 @@ export function HikARScreen() {
 
   return (
     <View style={styles.root} onLayout={onLayout}>
-      {!mapOpen && <CameraPreview active={!mapOpen && !settingsOpen} />}
+      {!mapOpen && (
+        <CameraPreview active={isCameraPreviewActive(cameraOverlayState)} />
+      )}
 
       {!mapOpen && (
         <View style={styles.overlay} pointerEvents="box-none">
@@ -337,6 +366,7 @@ export function HikARScreen() {
               <ClusterPill
                 key={layout.id}
                 layout={layout}
+                dimmed={selected != null}
                 onPress={(cluster) => setClusterItems(cluster.clusterItems ?? [])}
               />
             ) : layout.item ? (
@@ -356,6 +386,7 @@ export function HikARScreen() {
               key={indicator.item.poi.id}
               indicator={indicator}
               units={settings.units}
+              dimmed={selected != null}
               onPress={openPoi}
             />
           ))}
