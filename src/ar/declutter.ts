@@ -196,25 +196,19 @@ function layoutCluster(
     });
   });
 
-  if (collapsed.length === 1) {
-    const item = collapsed[0];
-    const clamped = clampChipCenter(item.x, item.y, screenWidth, screenHeight);
-    laidOut.push({
-      id: item.poi.id,
-      kind: 'dot',
-      item,
-      anchorX: item.x,
-      anchorY: item.y,
-      x: clamped.x,
-      y: clamped.y,
-      showLeader: Math.abs(clamped.y - item.y) > 1,
-    });
-  } else if (collapsed.length > 1) {
+  if (collapsed.length >= 1) {
+    const stackedLabels = laidOut.filter((marker) => marker.kind === 'label');
+    const lowestLabel = stackedLabels.reduce<LaidOutMarker | null>(
+      (lowest, marker) => (!lowest || marker.y > lowest.y ? marker : lowest),
+      null,
+    );
     const cx =
+      lowestLabel?.x ??
       collapsed.reduce((sum, item) => sum + item.x, 0) / collapsed.length;
-    const cy =
-      collapsed.reduce((sum, item) => sum + item.y, 0) / collapsed.length;
-    const clamped = clampLabelCenter(cx, cy + LABEL_HEIGHT, screenWidth, screenHeight);
+    const cy = lowestLabel
+      ? lowestLabel.y + LABEL_HEIGHT / 2 + 14 + LABEL_GAP
+      : collapsed.reduce((sum, item) => sum + item.y, 0) / collapsed.length;
+    const clamped = clampLabelCenter(cx, cy, screenWidth, screenHeight);
     laidOut.push({
       id: clusterId,
       kind: 'cluster',
@@ -434,33 +428,75 @@ function layoutChipCluster(
   return laidOut;
 }
 
+function markerHalfHeight(marker: LaidOutMarker): number {
+  if (marker.kind === 'dot') {
+    return DOT_HIT / 2;
+  }
+  if (marker.kind === 'cluster') {
+    return 14;
+  }
+  return LABEL_HEIGHT / 2;
+}
+
+function nudgeBelow(
+  marker: LaidOutMarker,
+  above: LaidOutMarker,
+  screenWidth: number,
+  screenHeight: number,
+): LaidOutMarker {
+  const nextY =
+    above.y + markerHalfHeight(above) + markerHalfHeight(marker) + LABEL_GAP;
+  if (marker.kind === 'label') {
+    const next = clampLabelCenter(marker.x, nextY, screenWidth, screenHeight);
+    return { ...marker, y: next.y, showLeader: true };
+  }
+  const next = clampChipCenter(marker.x, nextY, screenWidth, screenHeight);
+  return { ...marker, y: next.y };
+}
+
 function resolveRemainingOverlaps(
   markers: LaidOutMarker[],
   screenWidth: number,
   screenHeight: number,
 ): LaidOutMarker[] {
   const resolved = markers.map((marker) => ({ ...marker }));
-  for (let i = 0; i < resolved.length; i++) {
-    for (let j = i + 1; j < resolved.length; j++) {
-      if (!boxesIntersect(markerBox(resolved[i]), markerBox(resolved[j]))) {
-        continue;
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    for (let i = 0; i < resolved.length; i++) {
+      for (let j = i + 1; j < resolved.length; j++) {
+        if (!boxesIntersect(markerBox(resolved[i]), markerBox(resolved[j]))) {
+          continue;
+        }
+        const a = resolved[i];
+        const b = resolved[j];
+        if (a.kind === 'label' && b.kind === 'label') {
+          const lowerIndex = a.y <= b.y ? j : i;
+          const upper = lowerIndex === j ? a : b;
+          resolved[lowerIndex] = nudgeBelow(
+            resolved[lowerIndex],
+            upper,
+            screenWidth,
+            screenHeight,
+          );
+          moved = true;
+          continue;
+        }
+        const label = a.kind === 'label' ? a : b.kind === 'label' ? b : null;
+        if (!label) {
+          continue;
+        }
+        const otherIndex = label === a ? j : i;
+        resolved[otherIndex] = nudgeBelow(
+          resolved[otherIndex],
+          label,
+          screenWidth,
+          screenHeight,
+        );
+        moved = true;
       }
-      const lower = resolved[j];
-      if (lower.kind === 'dot' || lower.kind === 'cluster') {
-        continue;
-      }
-      const gap = LABEL_HEIGHT + LABEL_GAP;
-      const next = clampLabelCenter(
-        lower.x,
-        resolved[i].y + gap,
-        screenWidth,
-        screenHeight,
-      );
-      resolved[j] = {
-        ...lower,
-        y: next.y,
-        showLeader: true,
-      };
+    }
+    if (!moved) {
+      break;
     }
   }
   return resolved;

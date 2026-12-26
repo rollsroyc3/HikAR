@@ -22,14 +22,52 @@ export function formatDistance(meters: number, units: UnitsSystem): string {
   return `${Math.round(miles)} mi`;
 }
 
+export const ELEVATION_LEVEL_METERS = 1.5;
+
+export type ElevationSlope = 'up' | 'down' | 'level';
+
+function roundedElevationDelta(meters: number, units: UnitsSystem): number {
+  if (!Number.isFinite(meters)) {
+    return 0;
+  }
+  return units === 'metric'
+    ? Math.round(meters)
+    : Math.round(meters * METERS_TO_FEET);
+}
+
+export function elevationSlopeDirection(
+  meters: number,
+  units: UnitsSystem,
+): ElevationSlope {
+  if (!Number.isFinite(meters) || Math.abs(meters) <= ELEVATION_LEVEL_METERS) {
+    return 'level';
+  }
+  const rounded = roundedElevationDelta(meters, units);
+  if (rounded > 0) {
+    return 'up';
+  }
+  if (rounded < 0) {
+    return 'down';
+  }
+  return 'level';
+}
+
+export function formatSignedElevationDelta(
+  meters: number,
+  units: UnitsSystem,
+): string {
+  const slope = elevationSlopeDirection(meters, units);
+  const unit = units === 'metric' ? 'm' : 'ft';
+  if (slope === 'level') {
+    return `0 ${unit}`;
+  }
+  const rounded = roundedElevationDelta(meters, units);
+  const sign = rounded > 0 ? '+' : '−';
+  return `${sign}${Math.abs(rounded)} ${unit}`;
+}
+
 export function formatElevationDelta(meters: number, units: UnitsSystem): string {
-  const sign = meters > 0 ? '+' : meters < 0 ? '−' : '';
-  const abs = Math.abs(meters);
-  const value =
-    units === 'metric'
-      ? `${sign}${Math.round(abs)} m`
-      : `${sign}${Math.round(abs * METERS_TO_FEET)} ft`;
-  return `${value} vs. you`;
+  return formatSignedElevationDelta(meters, units);
 }
 
 export function formatElevationAbsolute(meters: number, units: UnitsSystem): string {

@@ -30,10 +30,11 @@ import {
   PoiCategory,
   PointOfInterest,
 } from '../../types';
-import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { formatDistance } from '../../geo/units';
 import { resolveElevation, usesRidgeElevation } from '../../geo/dem';
 import { checkLineOfSight } from '../../geo/los';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { AppSettings } from '../../storage/settings';
 import {
   countLandmarks,
@@ -706,11 +707,17 @@ function NearbyRow({
         <Text style={[styles.nearbyName, muted && styles.nearbyNameMuted]}>
           {poi.name}
         </Text>
-        <Text style={[styles.nearbyMeta, muted && styles.nearbyMetaMuted]}>
-          {formatDistance(poi.distanceMeters, units)}
-          {' · '}
-          {formatElevationDelta(poi.elevationDeltaMeters, units)}
-        </Text>
+        <View style={styles.nearbyMetaRow}>
+          <Text style={[styles.nearbyMeta, muted && styles.nearbyMetaMuted]}>
+            {formatDistance(poi.distanceMeters, units)}
+            {' · '}
+          </Text>
+          <ElevationDeltaBadge
+            deltaMeters={poi.elevationDeltaMeters}
+            units={units}
+            color={muted ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.6)'}
+          />
+        </View>
       </View>
       {poi.behindRidge && <Text style={styles.behindTag}>Behind ridge</Text>}
     </Pressable>
@@ -1012,9 +1019,13 @@ const styles = StyleSheet.create({
   nearbyNameMuted: {
     color: 'rgba(255,255,255,0.78)',
   },
+  nearbyMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   nearbyMeta: {
     color: 'rgba(255,255,255,0.6)',
-    marginTop: 2,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
   },

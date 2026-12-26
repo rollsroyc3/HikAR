@@ -24,7 +24,11 @@ import {
   Vec3,
 } from '../src/geo/orientation';
 import { buildCompassTapeTicks } from '../src/geo/compassTape';
-import { formatElevationDelta } from '../src/geo/units';
+import {
+  elevationSlopeDirection,
+  formatElevationDelta,
+  formatSignedElevationDelta,
+} from '../src/geo/units';
 import { ProjectedPoi } from '../src/types';
 import { applyHeadingOffset, headingOffsetToAlign } from '../src/geo/align';
 import { lookupElevation, resolveElevation } from '../src/geo/dem';
@@ -275,6 +279,37 @@ describe('marker decluttering', () => {
     expect(Math.abs(labels[0].y - labels[1].y)).toBeGreaterThan(30);
   });
 
+  it('collapses a single overflow landmark into a +1 pill clear of stacked badges', () => {
+    const items = [
+      fakeProjected('hillforest', 200, 300, {
+        poi: { id: 'hillforest', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('veraestau', 206, 306, {
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+      fakeProjected('overflow', 198, 298, {
+        poi: { id: 'overflow', name: 'Overflow Ridge', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 2, note: '' },
+      }),
+    ];
+
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const labels = laidOut.filter((marker) => marker.kind === 'label');
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+    const dots = laidOut.filter((marker) => marker.kind === 'dot');
+
+    expect(labels).toHaveLength(2);
+    expect(dots).toHaveLength(0);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].clusterItems).toHaveLength(1);
+    expect(clusters[0].clusterItems?.[0].poi.id).toBe('overflow');
+
+    const lowestLabelY = Math.max(...labels.map((marker) => marker.y));
+    expect(clusters[0].y).toBeGreaterThan(lowestLabelY);
+    for (const label of labels) {
+      expect(boxesIntersect(markerBox(label), markerBox(clusters[0]))).toBe(false);
+    }
+  });
+
   it('hides behind-ridge markers when requested', () => {
     const items = [
       fakeProjected('visible', 120, 240, { visible: true }),
@@ -336,9 +371,26 @@ describe('adaptive smoothing', () => {
 });
 
 describe('elevation delta labeling', () => {
-  it('states that the delta is relative to the hiker', () => {
-    expect(formatElevationDelta(-82.6, 'imperial')).toContain('vs. you');
-    expect(formatElevationDelta(-82.6, 'imperial')).toContain('−271 ft');
+  it('formats a signed imperial delta without vs. you copy', () => {
+    expect(formatElevationDelta(-82.6, 'imperial')).toBe('−271 ft');
+    expect(formatSignedElevationDelta(-82.6, 'imperial')).toBe('−271 ft');
+    expect(formatElevationDelta(-82.6, 'imperial')).not.toContain('vs. you');
+  });
+
+  it('classifies up, down, and level slopes in imperial and metric', () => {
+    expect(elevationSlopeDirection(105, 'metric')).toBe('up');
+    expect(formatSignedElevationDelta(105, 'metric')).toBe('+105 m');
+    expect(elevationSlopeDirection(-95, 'metric')).toBe('down');
+    expect(formatSignedElevationDelta(-95, 'metric')).toBe('−95 m');
+    expect(elevationSlopeDirection(1.2, 'metric')).toBe('level');
+    expect(formatSignedElevationDelta(1.2, 'metric')).toBe('0 m');
+
+    expect(elevationSlopeDirection(105, 'imperial')).toBe('up');
+    expect(formatSignedElevationDelta(105.156, 'imperial')).toBe('+345 ft');
+    expect(elevationSlopeDirection(-95.1, 'imperial')).toBe('down');
+    expect(formatSignedElevationDelta(-95.1, 'imperial')).toBe('−312 ft');
+    expect(elevationSlopeDirection(0.4, 'imperial')).toBe('level');
+    expect(formatSignedElevationDelta(0, 'imperial')).toBe('0 ft');
   });
 });
 

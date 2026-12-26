@@ -1,8 +1,9 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProjectedPoi, UnitsSystem } from '../../types';
-import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { formatDistance } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { CATEGORY_COLORS } from '../../types';
 import { LaidOutMarker } from '../../ar/declutter';
 
@@ -93,10 +94,16 @@ export function PoiBadge({
           <Text style={styles.name} numberOfLines={1}>
             {item.poi.name}
           </Text>
-          <Text style={styles.meta}>
-            {formatDistance(item.distanceMeters, units)} ·{' '}
-            {formatElevationDelta(item.elevationDeltaMeters, units)}
-          </Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.meta}>
+              {formatDistance(item.distanceMeters, units)}
+              {' · '}
+            </Text>
+            <ElevationDeltaBadge
+              deltaMeters={item.elevationDeltaMeters}
+              units={units}
+            />
+          </View>
         </View>
       </Pressable>
     </>
@@ -132,10 +139,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 1,
+  },
   meta: {
     color: 'rgba(255,255,255,0.72)',
     fontSize: 11,
-    marginTop: 1,
   },
   chipWrap: {
     position: 'absolute',
