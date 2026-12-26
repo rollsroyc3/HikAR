@@ -7,6 +7,8 @@ import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
 import {
   boxesIntersect,
   declutterMarkers,
+  LABEL_GAP,
+  LABEL_HEIGHT,
   LaidOutMarker,
   markerBox,
   suppressBlockedLeaders,
@@ -305,9 +307,42 @@ describe('marker decluttering', () => {
 
     const lowestLabelY = Math.max(...labels.map((marker) => marker.y));
     expect(clusters[0].y).toBeGreaterThan(lowestLabelY);
+    const lowestLabel = labels.find((marker) => marker.y === lowestLabelY)!;
+    expect(markerBox(clusters[0]).top - markerBox(lowestLabel).bottom).toBeGreaterThanOrEqual(
+      LABEL_GAP,
+    );
+    expect(markerBox(lowestLabel).bottom - markerBox(lowestLabel).top).toBe(LABEL_HEIGHT);
     for (const label of labels) {
       expect(boxesIntersect(markerBox(label), markerBox(clusters[0]))).toBe(false);
     }
+  });
+
+  it('keeps a selected upper badge in place instead of swapping stacked labels', () => {
+    const items = [
+      fakeProjected('hillforest', 200, 300, {
+        poi: { id: 'hillforest', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('veraestau', 206, 306, {
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+    ];
+
+    const before = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const after = declutterMarkers(items, {
+      selectedId: 'veraestau',
+      screenWidth: 390,
+      screenHeight: 844,
+    });
+    const beforeHillforest = before.find((marker) => marker.id === 'hillforest')!;
+    const beforeVeraestau = before.find((marker) => marker.id === 'veraestau')!;
+    const afterHillforest = after.find((marker) => marker.id === 'hillforest')!;
+    const afterVeraestau = after.find((marker) => marker.id === 'veraestau')!;
+
+    expect(beforeHillforest.kind).toBe('label');
+    expect(beforeVeraestau.kind).toBe('label');
+    expect(afterHillforest.y).toBe(beforeHillforest.y);
+    expect(afterVeraestau.y).toBe(beforeVeraestau.y);
+    expect(afterVeraestau.y).toBeLessThan(afterHillforest.y);
   });
 
   it('hides behind-ridge markers when requested', () => {

@@ -366,6 +366,7 @@ export function HikARScreen() {
               <ClusterPill
                 key={layout.id}
                 layout={layout}
+                dimmed={selected != null}
                 onPress={(cluster) => setClusterItems(cluster.clusterItems ?? [])}
               />
             ) : layout.item ? (
@@ -385,6 +386,7 @@ export function HikARScreen() {
               key={indicator.item.poi.id}
               indicator={indicator}
               units={settings.units}
+              dimmed={selected != null}
               onPress={openPoi}
             />
           ))}

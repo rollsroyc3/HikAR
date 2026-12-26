@@ -5,7 +5,7 @@ import { formatDistance } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { CATEGORY_COLORS } from '../../types';
-import { LaidOutMarker } from '../../ar/declutter';
+import { LABEL_HEIGHT, LaidOutMarker } from '../../ar/declutter';
 
 interface PoiBadgeProps {
   layout: LaidOutMarker;
@@ -83,7 +83,7 @@ export function PoiBadge({
           styles.badge,
           {
             left: layout.x - 84,
-            top: layout.y - 20,
+            top: layout.y - LABEL_HEIGHT / 2,
             opacity: dimmed ? 0.42 : 1,
           },
           selected && styles.badgeSelected,
@@ -118,6 +118,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: LABEL_HEIGHT,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 14,
@@ -180,7 +181,7 @@ export function MarkerLeader({ layout }: { layout: LaidOutMarker }) {
   if (!layout.showLeader) {
     return null;
   }
-  const labelOffset = layout.kind === 'label' ? 20 : 0;
+  const labelOffset = layout.kind === 'label' ? LABEL_HEIGHT / 2 : 0;
   const endY = layout.y + (layout.y >= layout.anchorY ? -labelOffset : labelOffset);
   return (
     <View

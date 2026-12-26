@@ -1,7 +1,7 @@
 import { ProjectedPoi } from '../types';
 
 export const LABEL_WIDTH = 168;
-export const LABEL_HEIGHT = 40;
+export const LABEL_HEIGHT = 50;
 export const LABEL_GAP = 8;
 export const DOT_HIT = 28;
 export const CHIP_SIZE = 28;
@@ -97,13 +97,20 @@ function clampLabelCenter(
   };
 }
 
-function priority(item: ProjectedPoi, selectedId?: string | null): number {
-  const selectedBoost = item.poi.id === selectedId ? 1000 : 0;
+function priority(item: ProjectedPoi): number {
   return (
-    selectedBoost +
     item.poi.notability * 18 +
     (item.visible ? 24 : 0) +
     Math.max(0, 20 - item.distanceMeters / 400)
+  );
+}
+
+function rankClusterItems(cluster: ProjectedPoi[]): ProjectedPoi[] {
+  return [...cluster].sort(
+    (a, b) =>
+      priority(b) - priority(a) ||
+      a.distanceMeters - b.distanceMeters ||
+      a.poi.name.localeCompare(b.poi.name),
   );
 }
 
@@ -165,17 +172,26 @@ function layoutCluster(
   options: DeclutterOptions,
 ): LaidOutMarker[] {
   const selectedId = options.selectedId ?? null;
-  const sorted = [...cluster].sort(
-    (a, b) => priority(b, selectedId) - priority(a, selectedId),
-  );
+  const sorted = rankClusterItems(cluster);
   const clusterId = `cluster-${sorted
     .map((item) => item.poi.id)
     .sort()
     .join('-')}`;
   const expanded = options.expandedClusterId === clusterId;
   const labelBudget = expanded ? sorted.length : MAX_LABELS_PER_CLUSTER;
-  const labels = sorted.slice(0, labelBudget);
-  const collapsed = sorted.slice(labelBudget);
+  let labels = sorted.slice(0, labelBudget);
+  let collapsed = sorted.slice(labelBudget);
+  const selectedCollapsed = selectedId
+    ? collapsed.find((item) => item.poi.id === selectedId)
+    : undefined;
+  if (selectedCollapsed && labels.length > 0) {
+    const displaced = labels[labels.length - 1];
+    labels = rankClusterItems([...labels.slice(0, -1), selectedCollapsed]);
+    collapsed = rankClusterItems([
+      displaced,
+      ...collapsed.filter((item) => item.poi.id !== selectedId),
+    ]);
+  }
   const laidOut: LaidOutMarker[] = [];
 
   const screenWidth = options.screenWidth ?? 390;
