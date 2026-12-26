@@ -178,7 +178,7 @@ const styles = StyleSheet.create({
 });
 
 export function MarkerLeader({ layout }: { layout: LaidOutMarker }) {
-  if (!layout.showLeader) {
+  if (!layout.showLeader || layout.kind !== 'label') {
     return null;
   }
   const labelOffset = layout.kind === 'label' ? LABEL_HEIGHT / 2 : 0;
