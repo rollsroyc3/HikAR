@@ -7,12 +7,10 @@ import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
 import {
   boxesIntersect,
   declutterMarkers,
-  EDGE_GUTTER_PX,
   LABEL_GAP,
   LABEL_HEIGHT,
   LaidOutMarker,
   markerBox,
-  reservedEdgeGutters,
   suppressBlockedLeaders,
 } from '../src/ar/declutter';
 import {
@@ -700,25 +698,27 @@ describe('edge indicator layout', () => {
   });
 });
 
-describe('AR overlay gutters, merged clusters, and leaders', () => {
-  it('keeps on-screen markers and +N pills out of the left edge-pill gutter', () => {
+describe('AR overlay merged clusters, chip spacing, and leaders', () => {
+  it('lets on-screen markers keep true bearing x even when edge pills are visible', () => {
     const items = [
-      fakeProjected('offscreen-a', -20, 280, {
+      fakeProjected('offscreen-left', -20, 280, {
         edgeSide: 'left',
         onScreen: false,
         distanceMeters: 7200,
       }),
+      fakeProjected('offscreen-right', 410, 280, {
+        edgeSide: 'right',
+        onScreen: false,
+        distanceMeters: 5400,
+      }),
       fakeProjected('ridge-chip', 36, 300, { visible: false }),
-      fakeProjected('ridge-chip-b', 42, 308, { visible: false }),
       fakeProjected('label-near-edge', 70, 250, {
         poi: { id: 'label-near-edge', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
       }),
     ];
     const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
-    expect(reservedEdgeGutters(items).left).toBe(EDGE_GUTTER_PX);
-    for (const marker of laidOut) {
-      expect(markerBox(marker).left).toBeGreaterThanOrEqual(EDGE_GUTTER_PX);
-    }
+    expect(laidOut.find((marker) => marker.id === 'ridge-chip')?.x).toBe(36);
+    expect(laidOut.find((marker) => marker.id === 'label-near-edge')?.x).toBe(70);
   });
 
   it('merges adjacent +N overflow pills into one cluster', () => {
@@ -766,15 +766,8 @@ describe('AR overlay gutters, merged clusters, and leaders', () => {
     }
   });
 
-  it('draws leaders only for displaced full labels outside the edge gutter', () => {
+  it('draws leaders only for displaced full labels', () => {
     const items = [
-      fakeProjected('offscreen', -16, 300, {
-        edgeSide: 'left',
-        onScreen: false,
-      }),
-      fakeProjected('gutter-label', 70, 420, {
-        poi: { id: 'gutter-label', name: 'Edge Label', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
-      }),
       fakeProjected('open-label', 240, 520, {
         poi: { id: 'open-label', name: 'Open Label', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
       }),
@@ -787,9 +780,6 @@ describe('AR overlay gutters, merged clusters, and leaders', () => {
     expect(laidOut.filter((marker) => marker.kind !== 'label').every((marker) => !marker.showLeader)).toBe(
       true,
     );
-    const gutterLabel = laidOut.find((marker) => marker.id === 'gutter-label')!;
-    expect(gutterLabel.anchorX).toBeLessThan(EDGE_GUTTER_PX);
-    expect(gutterLabel.showLeader).toBe(false);
     const openLabel = laidOut.find((marker) => marker.id === 'open-label')!;
     expect(openLabel.showLeader).toBe(false);
     const raisedLabel = laidOut.find((marker) => marker.id === 'raised-label')!;

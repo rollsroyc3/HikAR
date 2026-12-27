@@ -1,7 +1,4 @@
 import { ProjectedPoi } from '../types';
-import {
-  EDGE_INDICATOR_WIDTH,
-} from './edgeIndicators';
 
 export const LABEL_WIDTH = 168;
 export const LABEL_HEIGHT = 50;
@@ -16,10 +13,6 @@ export const CHIP_CLUSTER_RADIUS_PX = 48;
 export const CLUSTER_MERGE_RADIUS_PX = 120;
 export const LEADER_ANCHOR_MARGIN_PX = 4;
 export const LEADER_DISPLACE_PX = 6;
-export const EDGE_PILL_INSET_PX = 8;
-export const EDGE_GUTTER_PAD_PX = 8;
-export const EDGE_GUTTER_PX =
-  EDGE_PILL_INSET_PX + EDGE_INDICATOR_WIDTH + EDGE_GUTTER_PAD_PX;
 export const CLUSTER_PILL_HALF_WIDTH = 22;
 export const CLUSTER_PILL_HALF_HEIGHT = 14;
 
@@ -43,7 +36,6 @@ export interface DeclutterOptions {
   hideBehindRidge?: boolean;
   screenWidth?: number;
   screenHeight?: number;
-  edgeGutters?: EdgeGutters;
 }
 
 export interface MarkerBox {
@@ -82,55 +74,16 @@ export function boxesIntersect(a: MarkerBox, b: MarkerBox): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
-export interface EdgeGutters {
-  left: number;
-  right: number;
-}
-
-export function reservedEdgeGutters(items: ProjectedPoi[]): EdgeGutters {
-  return {
-    left: items.some((item) => item.edgeSide === 'left') ? EDGE_GUTTER_PX : 0,
-    right: items.some((item) => item.edgeSide === 'right') ? EDGE_GUTTER_PX : 0,
-  };
-}
-
-function clampX(
-  x: number,
-  halfWidth: number,
-  screenWidth: number,
-  gutters: EdgeGutters,
-): number {
-  if (gutters.left <= 0 && gutters.right <= 0) {
-    return x;
-  }
-  const minX = gutters.left + halfWidth;
-  const maxX = screenWidth - gutters.right - halfWidth;
-  if (minX > maxX) {
-    return screenWidth / 2;
-  }
-  return Math.min(maxX, Math.max(minX, x));
-}
-
-function markerHalfWidth(marker: LaidOutMarker): number {
-  if (marker.kind === 'dot') {
-    return DOT_HIT / 2;
-  }
-  if (marker.kind === 'cluster') {
-    return CLUSTER_PILL_HALF_WIDTH;
-  }
-  return LABEL_WIDTH / 2;
-}
-
 function clampChipCenter(
   x: number,
   y: number,
-  screenWidth: number,
+  _screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters = { left: 0, right: 0 },
 ): { x: number; y: number } {
   const half = CHIP_SIZE / 2;
   return {
-    x: clampX(x, half, screenWidth, gutters),
+    // Keep the projected x so markers glide with the camera across the full width.
+    x,
     y: Math.min(screenHeight - half - 8, Math.max(half + 56, y)),
   };
 }
@@ -138,13 +91,12 @@ function clampChipCenter(
 function clampLabelCenter(
   x: number,
   y: number,
-  screenWidth: number,
+  _screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters = { left: 0, right: 0 },
 ): { x: number; y: number } {
   const halfH = LABEL_HEIGHT / 2;
   return {
-    x: clampX(x, LABEL_WIDTH / 2, screenWidth, gutters),
+    x,
     y: Math.min(screenHeight - halfH - 8, Math.max(halfH + 56, y)),
   };
 }
@@ -152,28 +104,16 @@ function clampLabelCenter(
 function clampClusterCenter(
   x: number,
   y: number,
-  screenWidth: number,
+  _screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters,
 ): { x: number; y: number } {
   return {
-    x: clampX(x, CLUSTER_PILL_HALF_WIDTH, screenWidth, gutters),
+    x,
     y: Math.min(
       screenHeight - CLUSTER_PILL_HALF_HEIGHT - 8,
       Math.max(CLUSTER_PILL_HALF_HEIGHT + 56, y),
     ),
   };
-}
-
-function inEdgeGutter(
-  x: number,
-  screenWidth: number,
-  gutters: EdgeGutters,
-): boolean {
-  return (
-    (gutters.left > 0 && x < gutters.left) ||
-    (gutters.right > 0 && x > screenWidth - gutters.right)
-  );
 }
 
 function priority(item: ProjectedPoi): number {
@@ -275,7 +215,6 @@ function layoutCluster(
 
   const screenWidth = options.screenWidth ?? 390;
   const screenHeight = options.screenHeight ?? 844;
-  const gutters = options.edgeGutters ?? { left: 0, right: 0 };
 
   labels.forEach((item, index) => {
     const stagger = index * (LABEL_HEIGHT + LABEL_GAP);
@@ -284,7 +223,6 @@ function layoutCluster(
       item.y - stagger,
       screenWidth,
       screenHeight,
-      gutters,
     );
     laidOut.push({
       id: item.poi.id,
@@ -294,10 +232,7 @@ function layoutCluster(
       anchorY: item.y,
       x: clamped.x,
       y: clamped.y,
-      showLeader:
-        stagger > 0 ||
-        Math.abs(clamped.y - item.y) > LEADER_DISPLACE_PX ||
-        Math.abs(clamped.x - item.x) > LEADER_DISPLACE_PX,
+      showLeader: stagger > 0 || Math.abs(clamped.y - item.y) > LEADER_DISPLACE_PX,
     });
   });
 
@@ -313,7 +248,7 @@ function layoutCluster(
     const cy = lowestLabel
       ? lowestLabel.y + LABEL_HEIGHT / 2 + 14 + LABEL_GAP
       : collapsed.reduce((sum, item) => sum + item.y, 0) / collapsed.length;
-    const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight, gutters);
+    const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight);
     laidOut.push({
       id: clusterId,
       kind: 'cluster',
@@ -367,52 +302,32 @@ export function declutterMarkers(
 
   const screenWidth = options.screenWidth ?? 390;
   const screenHeight = options.screenHeight ?? 844;
-  const gutters = reservedEdgeGutters(items);
-  const layoutOptions = { ...options, screenWidth, screenHeight, edgeGutters: gutters };
+  const layoutOptions = { ...options, screenWidth, screenHeight };
   const laidOut = clusterByProximity(labels, screenWidth, screenHeight).flatMap(
     (cluster) => layoutCluster(cluster, layoutOptions),
   );
 
   const chipClusters = clusterChips(dots, screenWidth, screenHeight);
   for (const cluster of chipClusters) {
-    laidOut.push(...layoutChipCluster(cluster, screenWidth, screenHeight, gutters));
+    laidOut.push(...layoutChipCluster(cluster, screenWidth, screenHeight));
   }
 
-  const merged = mergeNearbyClusters(laidOut, screenWidth, screenHeight, gutters);
-  const absorbed = absorbCrowdedChips(merged, screenWidth, screenHeight, gutters);
-  const remerged = mergeNearbyClusters(absorbed, screenWidth, screenHeight, gutters);
-  const separated = resolveRemainingOverlaps(
-    remerged,
-    screenWidth,
-    screenHeight,
-    gutters,
-  );
+  const merged = mergeNearbyClusters(laidOut, screenWidth, screenHeight);
+  const absorbed = absorbCrowdedChips(merged, screenWidth, screenHeight);
+  const remerged = mergeNearbyClusters(absorbed, screenWidth, screenHeight);
+  const separated = resolveRemainingOverlaps(remerged, screenWidth, screenHeight);
   const mergedAfterLayout = mergeNearbyClusters(
     separated,
     screenWidth,
     screenHeight,
-    gutters,
   );
   const settled = resolveRemainingOverlaps(
     mergedAfterLayout,
     screenWidth,
     screenHeight,
-    gutters,
   );
-  const finalMerged = mergeNearbyClusters(
-    settled,
-    screenWidth,
-    screenHeight,
-    gutters,
-  );
-  const clamped = finalMerged.map((marker) =>
-    clampMarkerToGutters(marker, screenWidth, gutters),
-  );
-  return gateLeaderLines(
-    suppressBlockedLeaders(clamped),
-    screenWidth,
-    gutters,
-  );
+  const finalMerged = mergeNearbyClusters(settled, screenWidth, screenHeight);
+  return gateLeaderLines(suppressBlockedLeaders(finalMerged));
 }
 
 function expandBox(box: MarkerBox, margin: number): MarkerBox {
@@ -473,44 +388,17 @@ export function suppressBlockedLeaders(markers: LaidOutMarker[]): LaidOutMarker[
   });
 }
 
-function gateLeaderLines(
-  markers: LaidOutMarker[],
-  screenWidth: number,
-  gutters: EdgeGutters,
-): LaidOutMarker[] {
+function gateLeaderLines(markers: LaidOutMarker[]): LaidOutMarker[] {
   return markers.map((marker) => {
     if (!marker.showLeader) {
       return marker;
     }
-    const displaced =
-      Math.abs(marker.y - marker.anchorY) > LEADER_DISPLACE_PX ||
-      Math.abs(marker.x - marker.anchorX) > LEADER_DISPLACE_PX;
-    const blockedByGutter =
-      inEdgeGutter(marker.x, screenWidth, gutters) ||
-      inEdgeGutter(marker.anchorX, screenWidth, gutters);
-    if (marker.kind !== 'label' || !displaced || blockedByGutter) {
+    const displaced = Math.abs(marker.y - marker.anchorY) > LEADER_DISPLACE_PX;
+    if (marker.kind !== 'label' || !displaced) {
       return { ...marker, showLeader: false };
     }
     return marker;
   });
-}
-
-function clampMarkerToGutters(
-  marker: LaidOutMarker,
-  screenWidth: number,
-  gutters: EdgeGutters,
-): LaidOutMarker {
-  const x = clampX(marker.x, markerHalfWidth(marker), screenWidth, gutters);
-  if (x === marker.x) {
-    return marker;
-  }
-  return {
-    ...marker,
-    x,
-    showLeader:
-      marker.kind === 'label' &&
-      (marker.showLeader || Math.abs(x - marker.anchorX) > LEADER_DISPLACE_PX),
-  };
 }
 
 function clusterChips(
@@ -556,7 +444,6 @@ function layoutChipCluster(
   cluster: ProjectedPoi[],
   screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters,
 ): LaidOutMarker[] {
   const sorted = [...cluster].sort(
     (a, b) => priority(b) - priority(a) || a.distanceMeters - b.distanceMeters,
@@ -572,7 +459,6 @@ function layoutChipCluster(
       item.y + stagger,
       screenWidth,
       screenHeight,
-      gutters,
     );
     return {
       id: item.poi.id,
@@ -594,7 +480,6 @@ function layoutChipCluster(
       cy + MAX_CHIP_STACK * (CHIP_SIZE + CHIP_GAP),
       screenWidth,
       screenHeight,
-      gutters,
     );
     laidOut.push({
       id: clusterIdFor(collapsed),
@@ -645,7 +530,6 @@ function mergeNearbyClusters(
   markers: LaidOutMarker[],
   screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters,
 ): LaidOutMarker[] {
   const clusters = markers.filter((marker) => marker.kind === 'cluster');
   if (clusters.length <= 1) {
@@ -677,7 +561,7 @@ function mergeNearbyClusters(
     const items = group.flatMap((marker) => marker.clusterItems ?? []);
     const cx = group.reduce((sum, marker) => sum + marker.x, 0) / group.length;
     const cy = Math.max(...group.map((marker) => marker.y));
-    const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight, gutters);
+    const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight);
     merged.push({
       id: clusterIdFor(items),
       kind: 'cluster',
@@ -696,7 +580,6 @@ function absorbCrowdedChips(
   markers: LaidOutMarker[],
   screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters,
 ): LaidOutMarker[] {
   const chips = markers.filter((marker) => marker.kind === 'dot');
   const clusters = markers.filter((marker) => marker.kind === 'cluster');
@@ -753,7 +636,7 @@ function absorbCrowdedChips(
 
   const cx = absorbed.reduce((sum, item) => sum + item.x, 0) / absorbed.length;
   const cy = absorbed.reduce((sum, item) => sum + item.y, 0) / absorbed.length;
-  const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight, gutters);
+  const clamped = clampClusterCenter(cx, cy, screenWidth, screenHeight);
   return [
     ...labels,
     ...kept,
@@ -774,7 +657,6 @@ function resolveRemainingOverlaps(
   markers: LaidOutMarker[],
   screenWidth: number,
   screenHeight: number,
-  gutters: EdgeGutters,
 ): LaidOutMarker[] {
   const resolved = markers.map((marker) => ({ ...marker }));
   for (let pass = 0; pass < 8; pass++) {
@@ -810,11 +692,6 @@ function resolveRemainingOverlaps(
           preferKeep,
           screenWidth,
           screenHeight,
-        );
-        resolved[otherIndex] = clampMarkerToGutters(
-          resolved[otherIndex],
-          screenWidth,
-          gutters,
         );
         moved = true;
       }
