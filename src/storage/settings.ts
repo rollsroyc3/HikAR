@@ -6,6 +6,7 @@ import { isMapMode, MapMode } from '../map/styles';
 const SETTINGS_KEY = 'hikar.settings.v1';
 const ALIGN_KEY = 'hikar.alignOffset.v1';
 const CAR_KEY = 'hikar.carPin.v1';
+const OFFLINE_UPDATED_KEY = 'hikar.offlineTopoUpdated.v1';
 
 export interface AppSettings {
   units: UnitsSystem;
@@ -122,4 +123,30 @@ export async function saveCarPin(pin: CarPin | null): Promise<void> {
     return;
   }
   await AsyncStorage.setItem(CAR_KEY, JSON.stringify(pin));
+}
+
+export async function loadOfflineTopoUpdatedAt(): Promise<Record<string, number>> {
+  try {
+    const raw = await AsyncStorage.getItem(OFFLINE_UPDATED_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveOfflineTopoUpdatedAt(
+  packId: string,
+  updatedAt: number | null,
+): Promise<void> {
+  const current = await loadOfflineTopoUpdatedAt();
+  if (updatedAt == null) {
+    delete current[packId];
+  } else {
+    current[packId] = updatedAt;
+  }
+  await AsyncStorage.setItem(OFFLINE_UPDATED_KEY, JSON.stringify(current));
 }

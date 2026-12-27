@@ -3,6 +3,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProjectedPoi, UnitsSystem } from '../../types';
 import { CATEGORY_COLORS } from '../../types';
 import {
+  EDGE_INDICATOR_HEIGHT,
+  EDGE_INDICATOR_WIDTH,
   edgeIndicatorAppearance,
   formatEdgeIndicatorDistance,
   LaidOutEdgeIndicator,
@@ -41,7 +43,7 @@ export function EdgeIndicator({
       ]}
     >
       {side === 'left' && <Text style={[styles.chevron, { color: tint }]}>‹</Text>}
-      <View style={styles.icon}>
+      <View style={styles.icon} collapsable={false}>
         <CategoryIcon category={item.poi.category} size={14} />
       </View>
       <Text style={styles.distance} numberOfLines={1}>
@@ -55,8 +57,8 @@ export function EdgeIndicator({
 const styles = StyleSheet.create({
   pill: {
     position: 'absolute',
-    width: 92,
-    height: 32,
+    width: EDGE_INDICATOR_WIDTH,
+    height: EDGE_INDICATOR_HEIGHT,
     borderRadius: 16,
     paddingHorizontal: 8,
     flexDirection: 'row',
@@ -67,6 +69,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: 'rgba(255,255,255,0.18)',
     borderStyle: 'solid',
+    overflow: 'hidden',
   },
   pillBehind: {
     backgroundColor: 'rgba(10,12,10,0.62)',
@@ -78,10 +81,14 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 18,
     fontWeight: '800',
+    flexShrink: 0,
+    width: 10,
+    textAlign: 'center',
   },
   icon: {
     width: 14,
     height: 14,
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -89,5 +96,6 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontSize: 11,
     fontWeight: '700',
+    flexShrink: 1,
   },
 });

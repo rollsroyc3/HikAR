@@ -13,6 +13,10 @@ import {
   reduceOfflineCache,
 } from './offlineMaps';
 import { offlineTopoPackKey } from '../map/offlineBounds';
+import {
+  loadOfflineTopoUpdatedAt,
+  saveOfflineTopoUpdatedAt,
+} from '../storage/settings';
 
 export function useOfflineMaps(packs: ParkPack[]) {
   const packIds = offlinePackListKey(packs.map((pack) => pack.manifest.id));
@@ -23,6 +27,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
 
   const refresh = useCallback(async () => {
     const listed = await listOfflineTopoPacks();
+    const updatedAtByPack = await loadOfflineTopoUpdatedAt();
     setRecords((current) => {
       const next = { ...current };
       for (const pack of packsRef.current) {
@@ -34,6 +39,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
           nativeId: match?.nativeId ?? null,
           complete: match?.status.state === 'complete',
           bytes: match?.status.completedResourceSize ?? 0,
+          updatedAt: updatedAtByPack[pack.manifest.id] ?? base.updatedAt,
         });
       }
       return offlineRecordsEqual(current, next) ? current : next;
@@ -68,6 +74,10 @@ export function useOfflineMaps(packs: ParkPack[]) {
         const { nativeId } = await downloadOfflineTopo(
           pack,
           (status) => {
+            const completedAt = status.state === 'complete' ? Date.now() : null;
+            if (completedAt != null) {
+              saveOfflineTopoUpdatedAt(pack.manifest.id, completedAt).catch(() => undefined);
+            }
             setRecords((current) => ({
               ...current,
               [pack.manifest.id]: reduceOfflineCache(
@@ -76,7 +86,11 @@ export function useOfflineMaps(packs: ParkPack[]) {
                   nativeId,
                 },
                 status.state === 'complete'
-                  ? { type: 'complete', bytes: status.completedResourceSize }
+                  ? {
+                      type: 'complete',
+                      bytes: status.completedResourceSize,
+                      updatedAt: completedAt ?? Date.now(),
+                    }
                   : {
                       type: 'progress',
                       percentage: status.percentage,
@@ -135,6 +149,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
     if (nativeId) {
       await deleteOfflineTopo(nativeId);
     }
+    saveOfflineTopoUpdatedAt(packId, null).catch(() => undefined);
     setRecords((current) => ({
       ...current,
       [packId]: reduceOfflineCache(

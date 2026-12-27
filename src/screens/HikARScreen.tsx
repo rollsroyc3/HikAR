@@ -55,7 +55,9 @@ import {
   requestHikarPermissions,
 } from '../sensors/permissions';
 import { OfflineTopoMap } from '../components/map/OfflineTopoMap';
+import { OfflineMapSheet } from '../components/sheets/OfflineMapSheet';
 import { CalibrateCompassSheet } from '../components/sheets/CalibrateCompassSheet';
+import { offlineMapFabState } from '../map/offlineMapUi';
 import { SkyPathOverlay } from '../components/ar/SkyPathOverlay';
 import { SkyTimeScrubber } from '../components/ar/SkyTimeScrubber';
 import { isCompassAccuracyAlert } from '../sensors/compassAccuracy';
@@ -75,6 +77,7 @@ export function HikARScreen() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
+  const [offlineMapOpen, setOfflineMapOpen] = useState(false);
   const [skyMinutes, setSkyMinutes] = useState(() => minutesSinceMidnight(new Date()));
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
   const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
@@ -279,6 +282,7 @@ export function HikARScreen() {
         calibrateOpen,
         mapOpen,
         mapSelectionOpen: mapSelectedPoi != null,
+        offlineMapOpen,
       });
       if (action === 'close-intro') {
         if (settings.hasCompletedOnboarding) {
@@ -306,6 +310,10 @@ export function HikARScreen() {
         setClusterItems(null);
         return true;
       }
+      if (action === 'close-offline-map') {
+        setOfflineMapOpen(false);
+        return true;
+      }
       if (action === 'clear-map-selection') {
         setMapSelectedPoi(null);
         return true;
@@ -313,6 +321,7 @@ export function HikARScreen() {
       if (action === 'close-map') {
         setMapOpen(false);
         setMapSelectedPoi(null);
+        setOfflineMapOpen(false);
         return true;
       }
       return !backActionConsumesPress(action);
@@ -328,6 +337,7 @@ export function HikARScreen() {
     calibrateOpen,
     mapOpen,
     mapSelectedPoi,
+    offlineMapOpen,
   ]);
 
   const finishIntro = async () => {
@@ -458,7 +468,11 @@ export function HikARScreen() {
           mapMode={settings.mapMode}
           focus={mapFocus}
           selectedPoi={mapSelectedPoi}
-          showPackBounds={settings.developerMode && settings.showPackBounds}
+          showPackBounds={
+            (settings.developerMode && settings.showPackBounds) || offlineMapOpen
+          }
+          offlineFabState={offlineMapFabState(offlineMaps.records[pack.manifest.id])}
+          onOpenOfflineMap={() => setOfflineMapOpen(true)}
           onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
           onSelectPoi={(poi) => {
             setMapSelectedPoi(poi);
@@ -478,22 +492,16 @@ export function HikARScreen() {
             saveCarPin(null).catch(() => undefined);
           }}
           offlineTopoReady={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
-          offlineDownloadLabel={
-            (settings.mapMode === 'offline-topo' ||
-              (settings.mapMode === 'usgs-topo' && !offlineMaps.online)) &&
-            offlineMaps.records[pack.manifest.id]?.phase !== 'ready'
-              ? offlineMaps.records[pack.manifest.id]?.phase === 'downloading'
-                ? `Downloading… ${offlineMaps.records[pack.manifest.id]?.percentage ?? 0}%`
-                : 'Download offline topo'
-              : null
-          }
-          onDownloadOfflineTopo={() => {
-            offlineMaps.download(pack).catch(() => undefined);
-          }}
         />
       )}
 
-      {!alignOpen && !calibrateOpen && settings.developerMode && settings.showSunMoonPath && fix && !mapOpen && (
+      {!cameraPaused &&
+        !alignOpen &&
+        !calibrateOpen &&
+        settings.developerMode &&
+        settings.showSunMoonPath &&
+        fix &&
+        !mapOpen && (
         <View
           pointerEvents="box-none"
           style={[
@@ -561,6 +569,7 @@ export function HikARScreen() {
               if (mapOpen) {
                 setMapOpen(false);
                 setMapSelectedPoi(null);
+                setOfflineMapOpen(false);
                 return;
               }
               setMapFocus(null);
@@ -663,6 +672,22 @@ export function HikARScreen() {
         }}
       />
 
+      <OfflineMapSheet
+        visible={offlineMapOpen && mapOpen}
+        pack={pack}
+        record={offlineMaps.records[pack.manifest.id]}
+        onClose={() => setOfflineMapOpen(false)}
+        onDownload={() => {
+          offlineMaps.download(pack).catch(() => undefined);
+        }}
+        onCancel={() => {
+          offlineMaps.cancel(pack.manifest.id).catch(() => undefined);
+        }}
+        onDelete={() => {
+          offlineMaps.remove(pack.manifest.id).catch(() => undefined);
+        }}
+      />
+
       <CalibrateCompassSheet
         visible={calibrateOpen}
         accuracy={orientation.accuracy}
@@ -729,6 +754,8 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 16,
     right: 16,
+    zIndex: 2,
+    elevation: 2,
   },
   chromeButtonOn: {
     backgroundColor: '#F0B429',

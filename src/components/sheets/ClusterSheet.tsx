@@ -112,6 +112,8 @@ const styles = StyleSheet.create({
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
+    zIndex: 40,
+    elevation: 24,
   },
   backdropFill: {
     ...StyleSheet.absoluteFillObject,

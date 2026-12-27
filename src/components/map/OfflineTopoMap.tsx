@@ -15,6 +15,8 @@ import {
   NorthCompassIcon,
   RecenterIcon,
 } from '../icons/MapHudIcons';
+import { OfflineMapFab } from './OfflineMapFab';
+import { OfflineMapFabState } from '../../map/offlineMapUi';
 import {
   Camera,
   type CameraRef,
@@ -59,8 +61,8 @@ interface OfflineTopoMapProps {
   onDropCar: () => void;
   onClearCar: () => void;
   offlineTopoReady?: boolean;
-  offlineDownloadLabel?: string | null;
-  onDownloadOfflineTopo?: () => void;
+  offlineFabState?: OfflineMapFabState;
+  onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
 }
 
@@ -80,8 +82,8 @@ export function OfflineTopoMap({
   onDropCar,
   onClearCar,
   offlineTopoReady = false,
-  offlineDownloadLabel = null,
-  onDownloadOfflineTopo,
+  offlineFabState,
+  onOpenOfflineMap,
   showPackBounds = false,
 }: OfflineTopoMapProps) {
   const insets = useSafeAreaInsets();
@@ -401,16 +403,10 @@ export function OfflineTopoMap({
             <Text style={styles.clearChipText}>Clear</Text>
           </Pressable>
         )}
+        {offlineFabState && onOpenOfflineMap && (
+          <OfflineMapFab state={offlineFabState} onPress={onOpenOfflineMap} />
+        )}
       </View>
-
-      {offlineDownloadLabel && onDownloadOfflineTopo && (
-        <Pressable
-          style={[styles.downloadPill, { top: hud.railTop }]}
-          onPress={onDownloadOfflineTopo}
-        >
-          <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
-        </Pressable>
-      )}
 
       <Text style={[styles.attrib, { bottom: hud.attributionBottom }]}>
         {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
@@ -542,21 +538,6 @@ const styles = StyleSheet.create({
   },
   modeTextOn: {
     color: '#1a1404',
-  },
-  downloadPill: {
-    position: 'absolute',
-    left: 72,
-    right: 72,
-    alignItems: 'center',
-    backgroundColor: 'rgba(10,12,10,0.82)',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  downloadPillText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 12,
   },
   attrib: {
     position: 'absolute',

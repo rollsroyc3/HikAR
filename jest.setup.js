@@ -79,5 +79,7 @@ jest.mock('react-native-svg', () => {
     Path: Passthrough,
     Circle: Passthrough,
     Rect: Passthrough,
+    Line: Passthrough,
+    Polyline: Passthrough,
   };
 });

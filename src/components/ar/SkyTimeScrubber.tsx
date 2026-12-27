@@ -50,16 +50,18 @@ export function SkyTimeScrubber({
 
   return (
     <View style={styles.wrap}>
-      <Text style={styles.time}>{formatLocalTime(preview)}</Text>
-      <Slider
-        style={styles.slider}
-        minimumValue={0}
-        maximumValue={24 * 60 - 1}
-        value={minutes}
-        onValueChange={onChangeMinutes}
-        minimumTrackTintColor="#F0B429"
-        maximumTrackTintColor="rgba(255,255,255,0.22)"
-      />
+      <View style={styles.row}>
+        <Text style={styles.time}>{formatLocalTime(preview)}</Text>
+        <Slider
+          style={styles.slider}
+          minimumValue={0}
+          maximumValue={24 * 60 - 1}
+          value={minutes}
+          onValueChange={onChangeMinutes}
+          minimumTrackTintColor="#F0B429"
+          maximumTrackTintColor="rgba(255,255,255,0.22)"
+        />
+      </View>
       <View style={styles.chips}>
         {chips.map((chip) => (
           <Pressable
@@ -83,39 +85,45 @@ export function SkyTimeScrubber({
 const styles = StyleSheet.create({
   wrap: {
     backgroundColor: 'rgba(8,10,8,0.72)',
-    borderRadius: 16,
-    paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 8,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingTop: 4,
+    paddingBottom: 5,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.12)',
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   time: {
     color: '#fff',
     fontWeight: '700',
-    fontSize: 12,
-    textAlign: 'center',
+    fontSize: 11,
+    minWidth: 62,
     fontVariant: ['tabular-nums'],
   },
   slider: {
-    width: '100%',
-    height: 28,
+    flex: 1,
+    height: 18,
   },
   chips: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 6,
+    gap: 4,
+    marginTop: 2,
   },
   chip: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 5,
+    paddingVertical: 3,
     borderRadius: 999,
     backgroundColor: 'rgba(255,255,255,0.08)',
   },
   chipText: {
     color: '#F0B429',
     fontWeight: '700',
-    fontSize: 11,
+    fontSize: 10,
   },
 });

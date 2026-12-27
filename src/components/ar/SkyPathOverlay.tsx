@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path, Polyline } from 'react-native-svg';
+import Svg, { Circle, Line, Path } from 'react-native-svg';
 import { CameraIntrinsics, projectToScreen } from '../../geo/projection';
 import {
   daySkyEvents,
@@ -9,6 +9,14 @@ import {
   sampleSkyPath,
   sunPosition,
 } from '../../geo/astro';
+import {
+  dashedSkySegments,
+  layoutHorizonLabel,
+  projectSkySamples,
+  SKY_PATH_STROKE_WIDTH,
+  skyBodyVisibleInView,
+  splitSkyPathSegments,
+} from '../../ar/skyPathRender';
 
 interface SkyPathOverlayProps {
   latitude: number;
@@ -19,25 +27,36 @@ interface SkyPathOverlayProps {
   camera: CameraIntrinsics;
 }
 
-function pathPoints(
-  samples: Array<{ azimuthDeg: number; elevationDeg: number }>,
-  headingDeg: number,
-  pitchDeg: number,
-  camera: CameraIntrinsics,
-): string {
-  return samples
-    .filter((sample) => sample.elevationDeg > -2)
-    .map((sample) => {
-      const projected = projectToScreen(
-        sample.azimuthDeg,
-        sample.elevationDeg,
-        headingDeg,
-        pitchDeg,
-        camera,
-      );
-      return `${projected.x},${projected.y}`;
-    })
-    .join(' ');
+function SkyBodyIcon({
+  kind,
+  x,
+  y,
+}: {
+  kind: 'sun' | 'moon';
+  x: number;
+  y: number;
+}) {
+  const size = 36;
+  return (
+    <View
+      pointerEvents="none"
+      style={[styles.bodyIcon, { left: x - size / 2, top: y - size / 2, width: size, height: size }]}
+    >
+      <Svg width={size} height={size}>
+        {kind === 'sun' ? (
+          <>
+            <Circle cx={18} cy={18} r={16} fill="rgba(240,180,41,0.22)" />
+            <Circle cx={18} cy={18} r={8} fill="#F0B429" />
+          </>
+        ) : (
+          <Path
+            d="M20 9 a 9 9 0 1 0 0 18 a 7 7 0 1 1 0 -18"
+            fill="rgba(255,255,255,0.9)"
+          />
+        )}
+      </Svg>
+    </View>
+  );
 }
 
 export function SkyPathOverlay({
@@ -78,6 +97,25 @@ export function SkyPathOverlay({
     camera,
   );
 
+  const sunDashes = useMemo(
+    () =>
+      splitSkyPathSegments(
+        projectSkySamples(sunPath, headingDeg, pitchDeg, camera),
+        camera.width,
+        camera.height,
+      ).flatMap((segment) => dashedSkySegments(segment)),
+    [sunPath, headingDeg, pitchDeg, camera],
+  );
+  const moonDashes = useMemo(
+    () =>
+      splitSkyPathSegments(
+        projectSkySamples(moonPath, headingDeg, pitchDeg, camera),
+        camera.width,
+        camera.height,
+      ).flatMap((segment) => dashedSkySegments(segment)),
+    [moonPath, headingDeg, pitchDeg, camera],
+  );
+
   const markers = [
     events.sunrise
       ? {
@@ -95,39 +133,52 @@ export function SkyPathOverlay({
       : null,
   ].filter((item): item is NonNullable<typeof item> => item != null);
 
+  const showSun = skyBodyVisibleInView(
+    sun.elevationDeg,
+    sunScreen.x,
+    sunScreen.y,
+    camera.width,
+    camera.height,
+  );
+  const showMoon = skyBodyVisibleInView(
+    moon.elevationDeg,
+    moonScreen.x,
+    moonScreen.y,
+    camera.width,
+    camera.height,
+  );
+
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width={camera.width} height={camera.height}>
-        <Polyline
-          points={pathPoints(sunPath, headingDeg, pitchDeg, camera)}
-          fill="none"
-          stroke="#F0B429"
-          strokeWidth={2}
-          strokeDasharray="6 6"
-          opacity={0.85}
-        />
-        <Polyline
-          points={pathPoints(moonPath, headingDeg, pitchDeg, camera)}
-          fill="none"
-          stroke="rgba(255,255,255,0.55)"
-          strokeWidth={1.6}
-          strokeDasharray="5 7"
-        />
-        {sun.elevationDeg > -2 && sunScreen.onScreen && (
-          <>
-            <Circle cx={sunScreen.x} cy={sunScreen.y} r={16} fill="rgba(240,180,41,0.22)" />
-            <Circle cx={sunScreen.x} cy={sunScreen.y} r={8} fill="#F0B429" />
-          </>
-        )}
-        {moon.elevationDeg > -2 && moonScreen.onScreen && (
-          <Path
-            d={`M ${moonScreen.x + 2} ${moonScreen.y - 9}
-                a 9 9 0 1 0 0 18
-                a 7 7 0 1 1 0 -18`}
-            fill="rgba(255,255,255,0.88)"
+        {sunDashes.map((dash, index) => (
+          <Line
+            key={`sun-${index}`}
+            x1={dash.x1}
+            y1={dash.y1}
+            x2={dash.x2}
+            y2={dash.y2}
+            stroke="#F0B429"
+            strokeWidth={SKY_PATH_STROKE_WIDTH}
+            strokeLinecap="round"
+            opacity={0.88}
           />
-        )}
+        ))}
+        {moonDashes.map((dash, index) => (
+          <Line
+            key={`moon-${index}`}
+            x1={dash.x1}
+            y1={dash.y1}
+            x2={dash.x2}
+            y2={dash.y2}
+            stroke="rgba(255,255,255,0.62)"
+            strokeWidth={SKY_PATH_STROKE_WIDTH}
+            strokeLinecap="round"
+          />
+        ))}
       </Svg>
+      {showSun && <SkyBodyIcon kind="sun" x={sunScreen.x} y={sunScreen.y} />}
+      {showMoon && <SkyBodyIcon kind="moon" x={moonScreen.x} y={moonScreen.y} />}
       {markers.map((marker) => {
         const screen = projectToScreen(
           marker.position.azimuthDeg,
@@ -136,15 +187,32 @@ export function SkyPathOverlay({
           pitchDeg,
           camera,
         );
-        if (!screen.onScreen) {
+        const layout = layoutHorizonLabel({
+          label: marker.label,
+          x: screen.x,
+          y: screen.y,
+          screenWidth: camera.width,
+          screenHeight: camera.height,
+        });
+        if (!layout.visible) {
           return null;
         }
         return (
           <View
             key={marker.key}
-            style={[styles.horizon, { left: screen.x - 46, top: screen.y - 10 }]}
+            style={[
+              styles.horizon,
+              {
+                left: layout.left,
+                top: layout.top,
+                width: layout.width,
+                opacity: layout.opacity,
+              },
+            ]}
           >
-            <Text style={styles.horizonText}>{marker.label}</Text>
+            <Text style={styles.horizonText} numberOfLines={1}>
+              {marker.label}
+            </Text>
           </View>
         );
       })}
@@ -153,9 +221,11 @@ export function SkyPathOverlay({
 }
 
 const styles = StyleSheet.create({
+  bodyIcon: {
+    position: 'absolute',
+  },
   horizon: {
     position: 'absolute',
-    width: 92,
     alignItems: 'center',
   },
   horizonText: {

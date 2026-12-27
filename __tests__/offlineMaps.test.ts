@@ -67,10 +67,15 @@ describe('offline cache state transitions', () => {
     expect(record.percentage).toBe(42);
     expect(record.phase).toBe('downloading');
 
-    record = reduceOfflineCache(record, { type: 'complete', bytes: 4096 });
+    record = reduceOfflineCache(record, {
+      type: 'complete',
+      bytes: 4096,
+      updatedAt: 1_767_000_000_000,
+    });
     expect(record.phase).toBe('ready');
     expect(record.percentage).toBe(100);
     expect(record.bytes).toBe(4096);
+    expect(record.updatedAt).toBe(1_767_000_000_000);
 
     record = reduceOfflineCache(record, { type: 'removed' });
     expect(record.phase).toBe('missing');

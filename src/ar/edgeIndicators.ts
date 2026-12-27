@@ -10,8 +10,9 @@ export function formatEdgeIndicatorDistance(
 
 export const MAX_EDGE_INDICATORS_PER_SIDE = 3;
 export const EDGE_INDICATOR_SLOT_PX = 48;
-export const EDGE_INDICATOR_WIDTH = 92;
+export const EDGE_INDICATOR_WIDTH = 108;
 export const EDGE_INDICATOR_HEIGHT = 32;
+export const EDGE_INDICATOR_INSET = 10;
 export const EDGE_INDICATOR_BEHIND_RIDGE_OPACITY = 0.65;
 
 export interface EdgeIndicatorAppearance {
@@ -79,7 +80,10 @@ function layoutSide(
 
   const minTop = 88;
   const maxTop = Math.max(minTop, screenHeight - 140);
-  const x = side === 'left' ? 8 : screenWidth - EDGE_INDICATOR_WIDTH - 8;
+  const x =
+    side === 'left'
+      ? EDGE_INDICATOR_INSET
+      : screenWidth - EDGE_INDICATOR_WIDTH - EDGE_INDICATOR_INSET;
   const laidOut: LaidOutEdgeIndicator[] = [];
 
   for (const item of chosen) {

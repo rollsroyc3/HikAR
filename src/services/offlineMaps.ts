@@ -19,13 +19,20 @@ export interface OfflineCacheRecord {
   percentage: number;
   bytes: number;
   error: string | null;
+  updatedAt: number | null;
 }
 
 export type OfflineCacheEvent =
-  | { type: 'listed'; nativeId: string | null; complete: boolean; bytes: number }
+  | {
+      type: 'listed';
+      nativeId: string | null;
+      complete: boolean;
+      bytes: number;
+      updatedAt?: number | null;
+    }
   | { type: 'start' }
   | { type: 'progress'; percentage: number; bytes: number }
-  | { type: 'complete'; bytes: number }
+  | { type: 'complete'; bytes: number; updatedAt?: number }
   | { type: 'fail'; error: string }
   | { type: 'removed' };
 
@@ -53,7 +60,8 @@ export function offlineRecordsEqual(
       a.phase === b.phase &&
       a.percentage === b.percentage &&
       a.bytes === b.bytes &&
-      a.error === b.error
+      a.error === b.error &&
+      a.updatedAt === b.updatedAt
     );
   });
 }
@@ -67,6 +75,7 @@ export function emptyOfflineCacheRecord(packId: string): OfflineCacheRecord {
     percentage: 0,
     bytes: 0,
     error: null,
+    updatedAt: null,
   };
 }
 
@@ -84,6 +93,7 @@ export function reduceOfflineCache(
           percentage: 100,
           bytes: event.bytes,
           error: null,
+          updatedAt: event.updatedAt ?? record.updatedAt,
         };
       }
       if (event.nativeId) {
@@ -114,6 +124,7 @@ export function reduceOfflineCache(
         percentage: 100,
         bytes: event.bytes,
         error: null,
+        updatedAt: event.updatedAt ?? record.updatedAt ?? Date.now(),
       };
     case 'fail':
       return { ...record, phase: 'error', error: event.error };
