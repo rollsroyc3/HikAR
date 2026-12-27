@@ -55,6 +55,11 @@ import {
   requestHikarPermissions,
 } from '../sensors/permissions';
 import { OfflineTopoMap } from '../components/map/OfflineTopoMap';
+import { CalibrateCompassSheet } from '../components/sheets/CalibrateCompassSheet';
+import { SkyPathOverlay } from '../components/ar/SkyPathOverlay';
+import { SkyTimeScrubber } from '../components/ar/SkyTimeScrubber';
+import { isCompassAccuracyAlert } from '../sensors/compassAccuracy';
+import { dateAtMinutes, minutesSinceMidnight } from '../geo/astro';
 
 const HORIZONTAL_FOV = 66;
 
@@ -69,6 +74,8 @@ export function HikARScreen() {
   const [mapOpen, setMapOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
+  const [calibrateOpen, setCalibrateOpen] = useState(false);
+  const [skyMinutes, setSkyMinutes] = useState(() => minutesSinceMidnight(new Date()));
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
   const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
   const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -116,6 +123,7 @@ export function HikARScreen() {
     detailOpen: selected != null,
     clusterOpen: clusterItems != null && clusterItems.length > 0,
     alignOpen,
+    calibrateOpen,
     mapOpen,
   };
   const cameraPaused = isCameraOverlayModalOpen(cameraOverlayState);
@@ -268,6 +276,7 @@ export function HikARScreen() {
         detailOpen: selected != null,
         clusterOpen: clusterItems != null,
         alignOpen,
+        calibrateOpen,
         mapOpen,
         mapSelectionOpen: mapSelectedPoi != null,
       });
@@ -279,6 +288,10 @@ export function HikARScreen() {
       }
       if (action === 'close-align') {
         setAlignOpen(false);
+        return true;
+      }
+      if (action === 'close-calibrate') {
+        setCalibrateOpen(false);
         return true;
       }
       if (action === 'close-settings') {
@@ -312,6 +325,7 @@ export function HikARScreen() {
     selected,
     clusterItems,
     alignOpen,
+    calibrateOpen,
     mapOpen,
     mapSelectedPoi,
   ]);
@@ -354,8 +368,23 @@ export function HikARScreen() {
       {!mapOpen && (
         <View style={styles.overlay} pointerEvents="box-none">
           <View style={[styles.topChrome, { paddingTop: insets.top + 8 }]}>
-            <CompassTape headingDeg={orientation.headingDeg} />
+            <CompassTape
+              headingDeg={orientation.headingDeg}
+              accuracyAlert={isCompassAccuracyAlert(orientation.accuracy)}
+              onPressAlert={() => setCalibrateOpen(true)}
+            />
           </View>
+
+          {settings.developerMode && settings.showSunMoonPath && fix && !cameraPaused && (
+            <SkyPathOverlay
+              latitude={fix.latitude}
+              longitude={fix.longitude}
+              at={dateAtMinutes(new Date(), skyMinutes)}
+              headingDeg={orientation.headingDeg}
+              pitchDeg={orientation.pitchDeg}
+              camera={camera}
+            />
+          )}
 
           {laidOut.map((layout) => (
             <MarkerLeader key={`leader-${layout.id}`} layout={layout} />
@@ -464,7 +493,25 @@ export function HikARScreen() {
         />
       )}
 
-      {!alignOpen && (
+      {!alignOpen && !calibrateOpen && settings.developerMode && settings.showSunMoonPath && fix && !mapOpen && (
+        <View
+          pointerEvents="box-none"
+          style={[
+            styles.skyScrubber,
+            { bottom: bottomOverlayPadding(insets.bottom, 68) },
+          ]}
+        >
+          <SkyTimeScrubber
+            latitude={fix.latitude}
+            longitude={fix.longitude}
+            day={new Date()}
+            minutes={skyMinutes}
+            onChangeMinutes={setSkyMinutes}
+          />
+        </View>
+      )}
+
+      {!alignOpen && !calibrateOpen && (
         <View
           pointerEvents="box-none"
           style={[
@@ -616,6 +663,16 @@ export function HikARScreen() {
         }}
       />
 
+      <CalibrateCompassSheet
+        visible={calibrateOpen}
+        accuracy={orientation.accuracy}
+        onClose={() => setCalibrateOpen(false)}
+        onOpenAlign={() => {
+          setCalibrateOpen(false);
+          setAlignOpen(true);
+        }}
+      />
+
       {alignOpen && fix && (
         <TapToAlign
           user={fix}
@@ -667,6 +724,11 @@ const styles = StyleSheet.create({
   },
   dockSpacer: {
     flex: 1,
+  },
+  skyScrubber: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
   },
   chromeButtonOn: {
     backgroundColor: '#F0B429',

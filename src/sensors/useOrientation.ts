@@ -5,6 +5,7 @@ import { magneticToTrue } from '../geo/declination';
 import { applyHeadingOffset } from '../geo/align';
 import { fuseUprightOrientation, Vec3 } from '../geo/orientation';
 import { createHeadingFilter, createPitchFilter } from '../geo/oneEuro';
+import { compassAccuracyFromSample } from './compassAccuracy';
 
 interface UseOrientationOptions {
   declinationDeg: number;
@@ -27,6 +28,7 @@ export function useOrientation({
   });
 
   const magRef = useRef<Vec3 | null>(null);
+  const magAccuracyRef = useRef<number | undefined>(undefined);
   const headingRef = useRef(mockHeadingDeg ?? 0);
   const pitchRef = useRef(0);
   const headingFilter = useRef(createHeadingFilter());
@@ -71,6 +73,8 @@ export function useOrientation({
 
       magSub = Magnetometer.addListener((data) => {
         magRef.current = { x: data.x, y: data.y, z: data.z };
+        magAccuracyRef.current =
+          'accuracy' in data ? (data as { accuracy?: number }).accuracy : undefined;
       });
 
       motionSub = DeviceMotion.addListener((data) => {
@@ -103,7 +107,12 @@ export function useOrientation({
           magneticHeadingDeg: headingRef.current,
           headingDeg: applyHeadingOffset(trueHeading, alignOffsetDeg),
           pitchDeg: pitchRef.current,
-          accuracy: 'high',
+          accuracy: compassAccuracyFromSample({
+            x: mag.x,
+            y: mag.y,
+            z: mag.z,
+            sensorAccuracy: magAccuracyRef.current,
+          }),
         });
       });
     })();

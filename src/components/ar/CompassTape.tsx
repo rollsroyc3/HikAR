@@ -1,11 +1,14 @@
 import React, { useRef } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { buildCompassTapeTicks } from '../../geo/compassTape';
 import { formatBearing } from '../../geo/units';
 import { normalizeHeading } from '../../geo/angles';
+import { WarningTriangleIcon } from '../icons/WarningTriangleIcon';
 
 interface CompassTapeProps {
   headingDeg: number;
+  accuracyAlert?: boolean;
+  onPressAlert?: () => void;
 }
 
 const TAPE_HEIGHT = 36;
@@ -14,7 +17,11 @@ const TICK_SLOT_HEIGHT = 10;
 const READOUT_HEIGHT = 24;
 const WRAP_HEIGHT = TAPE_HEIGHT + 8 + READOUT_HEIGHT;
 
-export function CompassTape({ headingDeg }: CompassTapeProps) {
+export function CompassTape({
+  headingDeg,
+  accuracyAlert = false,
+  onPressAlert,
+}: CompassTapeProps) {
   const lastGoodHeading = useRef(0);
   if (Number.isFinite(headingDeg)) {
     lastGoodHeading.current = headingDeg;
@@ -23,7 +30,7 @@ export function CompassTape({ headingDeg }: CompassTapeProps) {
   const ticks = buildCompassTapeTicks(heading);
 
   return (
-    <View style={styles.wrap} pointerEvents="none">
+    <View style={styles.wrap} pointerEvents={accuracyAlert ? 'box-none' : 'none'}>
       <View style={styles.tape}>
         {ticks.map((tick) => (
           <View key={tick.offset} style={styles.tickCol}>
@@ -40,11 +47,20 @@ export function CompassTape({ headingDeg }: CompassTapeProps) {
         ))}
       </View>
       <View style={styles.caret} />
-      <View style={styles.readout}>
-        <Text numberOfLines={1} style={styles.readoutText}>
-          {formatBearing(normalizeHeading(heading))}
-        </Text>
-      </View>
+      {accuracyAlert ? (
+        <Pressable onPress={onPressAlert} style={[styles.readout, styles.readoutAlert]}>
+          <WarningTriangleIcon size={12} />
+          <Text numberOfLines={1} style={[styles.readoutText, styles.readoutTextAlert]}>
+            {formatBearing(normalizeHeading(heading))}
+          </Text>
+        </Pressable>
+      ) : (
+        <View style={styles.readout}>
+          <Text numberOfLines={1} style={styles.readoutText}>
+            {formatBearing(normalizeHeading(heading))}
+          </Text>
+        </View>
+      )}
     </View>
   );
 }
@@ -119,6 +135,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(8,10,8,0.42)',
+    flexDirection: 'row',
+    gap: 5,
+  },
+  readoutAlert: {
+    borderWidth: 1,
+    borderColor: '#F0B429',
+    backgroundColor: 'rgba(240,180,41,0.18)',
+  },
+  readoutTextAlert: {
+    color: '#F0B429',
   },
   readoutText: {
     height: 16,

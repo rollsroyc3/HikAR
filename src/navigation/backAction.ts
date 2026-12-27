@@ -1,6 +1,7 @@
 export type BackAction =
   | 'close-intro'
   | 'close-align'
+  | 'close-calibrate'
   | 'close-settings'
   | 'close-detail'
   | 'close-cluster'
@@ -15,6 +16,7 @@ export interface BackNavigationState {
   detailOpen: boolean;
   clusterOpen: boolean;
   alignOpen: boolean;
+  calibrateOpen: boolean;
   mapOpen: boolean;
   mapSelectionOpen: boolean;
 }
@@ -28,6 +30,9 @@ export function resolveBackAction(state: BackNavigationState): BackAction {
   }
   if (state.alignOpen) {
     return 'close-align';
+  }
+  if (state.calibrateOpen) {
+    return 'close-calibrate';
   }
   if (state.settingsOpen) {
     return 'close-settings';

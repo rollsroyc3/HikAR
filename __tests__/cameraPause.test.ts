@@ -13,6 +13,7 @@ const liveCamera = {
   detailOpen: false,
   clusterOpen: false,
   alignOpen: false,
+  calibrateOpen: false,
   mapOpen: false,
 };
 
@@ -35,6 +36,12 @@ describe('camera overlay pause state', () => {
     expect(isCameraPreviewActive({ ...liveCamera, settingsOpen: true })).toBe(false);
     expect(isOrientationLive({ ...liveCamera, detailOpen: true })).toBe(false);
     expect(isOrientationLive({ ...liveCamera, introOpen: true })).toBe(false);
+  });
+
+  it('keeps the calibrate compass sheet live so accuracy can recover', () => {
+    const calibrating = { ...liveCamera, calibrateOpen: true };
+    expect(isCameraOverlayModalOpen(calibrating)).toBe(false);
+    expect(isOrientationLive(calibrating)).toBe(true);
   });
 
   it('keeps Tap-to-Align live so the hiker can pan onto a landmark', () => {

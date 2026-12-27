@@ -7,6 +7,7 @@ const bare = {
   detailOpen: false,
   clusterOpen: false,
   alignOpen: false,
+  calibrateOpen: false,
   mapOpen: false,
   mapSelectionOpen: false,
 };

@@ -58,3 +58,25 @@ describe('show pack bounds setting', () => {
     expect((await loadSettings()).showPackBounds).toBe(false);
   });
 });
+
+describe('sun and moon path setting', () => {
+  beforeEach(async () => {
+    await AsyncStorage.clear();
+  });
+
+  it('defaults off and persists only while developer mode is on', async () => {
+    expect(DEFAULT_SETTINGS.showSunMoonPath).toBe(false);
+    await saveSettings({
+      ...DEFAULT_SETTINGS,
+      developerMode: true,
+      showSunMoonPath: true,
+    });
+    expect((await loadSettings()).showSunMoonPath).toBe(true);
+
+    await AsyncStorage.setItem(
+      'hikar.settings.v1',
+      JSON.stringify({ ...DEFAULT_SETTINGS, developerMode: false, showSunMoonPath: true }),
+    );
+    expect((await loadSettings()).showSunMoonPath).toBe(false);
+  });
+});

@@ -15,6 +15,7 @@ export interface AppSettings {
   mockLocation: boolean;
   showDebug: boolean;
   showPackBounds: boolean;
+  showSunMoonPath: boolean;
   enableDevPacks: boolean;
   packSelection: 'auto' | string;
   hideBehindRidge: boolean;
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   mockLocation: false,
   showDebug: false,
   showPackBounds: false,
+  showSunMoonPath: false,
   enableDevPacks: false,
   packSelection: 'auto',
   hideBehindRidge: true,
@@ -66,6 +68,7 @@ export async function loadSettings(): Promise<AppSettings> {
       mockLocation: Boolean(parsed.developerMode && parsed.mockLocation),
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
       showPackBounds: Boolean(parsed.developerMode && parsed.showPackBounds),
+      showSunMoonPath: Boolean(parsed.developerMode && parsed.showSunMoonPath),
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
       packSelection: parsed.packSelection ?? 'auto',
       mapMode: isMapMode(parsed.mapMode) ? parsed.mapMode : DEFAULT_SETTINGS.mapMode,

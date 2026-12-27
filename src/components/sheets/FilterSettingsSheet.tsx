@@ -597,6 +597,7 @@ export function FilterSettingsSheet({
                     mockLocation: developerMode ? settings.mockLocation : false,
                     showDebug: developerMode ? settings.showDebug : false,
                     showPackBounds: developerMode ? settings.showPackBounds : false,
+                    showSunMoonPath: developerMode ? settings.showSunMoonPath : false,
                     enableDevPacks: developerMode ? settings.enableDevPacks : false,
                     packSelection: developerMode ? settings.packSelection : 'auto',
                   })
@@ -630,6 +631,20 @@ export function FilterSettingsSheet({
                     value={settings.showPackBounds}
                     onValueChange={(showPackBounds) =>
                       onChange({ ...settings, showPackBounds })
+                    }
+                  />
+                </View>
+                <View style={styles.row}>
+                  <View>
+                    <Text style={styles.rowLabel}>Sun & Moon path</Text>
+                    <Text style={styles.hint}>
+                      Draw today’s sun and moon arcs on the camera view
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.showSunMoonPath}
+                    onValueChange={(showSunMoonPath) =>
+                      onChange({ ...settings, showSunMoonPath })
                     }
                   />
                 </View>
