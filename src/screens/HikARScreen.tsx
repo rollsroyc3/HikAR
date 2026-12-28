@@ -62,6 +62,20 @@ import { SkyPathOverlay } from '../components/ar/SkyPathOverlay';
 import { SkyTimeScrubber } from '../components/ar/SkyTimeScrubber';
 import { isCompassAccuracyAlert } from '../sensors/compassAccuracy';
 import { dateAtMinutes, minutesSinceMidnight } from '../geo/astro';
+import { distanceToBoundingBoxMeters } from '../geo/boundsDistance';
+import {
+  isOutOfPackRange,
+  outOfRangeTitle,
+  shouldShowOutOfRangeCard,
+} from '../ar/outOfRange';
+import {
+  applyVirtualPreviewFix,
+  defaultPreviewSpot,
+  nextPreviewSpot,
+  previewSpotById,
+} from '../ar/previewSpots';
+import { OutOfRangeCard } from '../components/ar/OutOfRangeCard';
+import { PreviewPill } from '../components/ar/PreviewPill';
 
 const HORIZONTAL_FOV = 66;
 
@@ -78,6 +92,7 @@ export function HikARScreen() {
   const [alignOpen, setAlignOpen] = useState(false);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
   const [offlineMapOpen, setOfflineMapOpen] = useState(false);
+  const [previewSpotId, setPreviewSpotId] = useState<string | null>(null);
   const [skyMinutes, setSkyMinutes] = useState(() => minutesSinceMidnight(new Date()));
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
   const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
@@ -143,12 +158,33 @@ export function HikARScreen() {
     [settings.enabledCategories],
   );
 
+  const previewSpot = useMemo(
+    () => (previewSpotId ? previewSpotById(pack, previewSpotId) : null),
+    [pack, previewSpotId],
+  );
+  const previewActive = previewSpot != null;
+  const arFix = useMemo(
+    () => applyVirtualPreviewFix(fix, previewSpot),
+    [fix, previewSpot],
+  );
+  const packDistanceMeters = fix
+    ? distanceToBoundingBoxMeters(fix, pack.manifest.boundingBox)
+    : 0;
+  const outOfRange = isOutOfPackRange(fix, pack.manifest.boundingBox);
+  const showOutOfRangeCard = shouldShowOutOfRangeCard({
+    mapOpen,
+    previewActive,
+    cameraModalOpen: cameraPaused,
+    hasFix: Boolean(fix),
+    outOfRange,
+  });
+
   const userElevation = useMemo(() => {
-    if (!fix) {
+    if (!arFix) {
       return pack.dem.minElevation;
     }
-    return resolveElevation(pack.dem, fix, fix.altitudeMeters);
-  }, [fix, pack.dem]);
+    return resolveElevation(pack.dem, arFix, arFix.altitudeMeters);
+  }, [arFix, pack.dem]);
 
   const camera = useMemo(
     () => ({
@@ -165,11 +201,11 @@ export function HikARScreen() {
   );
 
   const liveProjected = useMemo(() => {
-    if (!fix) {
+    if (!arFix) {
       return [];
     }
     return projectNearbyPois({
-      user: fix,
+      user: arFix,
       userElevationM: userElevation,
       headingDeg: orientation.headingDeg,
       pitchDeg: orientation.pitchDeg,
@@ -181,7 +217,7 @@ export function HikARScreen() {
       hideBehindRidge: settings.hideBehindRidge,
     });
   }, [
-    fix,
+    arFix,
     userElevation,
     orientation.headingDeg,
     orientation.pitchDeg,
@@ -221,16 +257,16 @@ export function HikARScreen() {
   );
 
   const nearby = useMemo(() => {
-    if (!fix) {
+    if (!arFix) {
       return [];
     }
     return nearbyList(
       pack.pois,
-      fix,
+      arFix,
       settings.maxDistanceMeters,
       enabledCategories,
     );
-  }, [fix, pack.pois, settings.maxDistanceMeters, enabledCategories]);
+  }, [arFix, pack.pois, settings.maxDistanceMeters, enabledCategories]);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -249,11 +285,11 @@ export function HikARScreen() {
       openPoi(existing);
       return;
     }
-    if (!fix) {
+    if (!arFix) {
       return;
     }
     const rebuilt = projectNearbyPois({
-      user: fix,
+      user: arFix,
       userElevationM: userElevation,
       headingDeg: orientation.headingDeg,
       pitchDeg: orientation.pitchDeg,
@@ -283,6 +319,7 @@ export function HikARScreen() {
         mapOpen,
         mapSelectionOpen: mapSelectedPoi != null,
         offlineMapOpen,
+        previewOpen: previewActive,
       });
       if (action === 'close-intro') {
         if (settings.hasCompletedOnboarding) {
@@ -308,6 +345,10 @@ export function HikARScreen() {
       }
       if (action === 'close-cluster') {
         setClusterItems(null);
+        return true;
+      }
+      if (action === 'close-preview') {
+        setPreviewSpotId(null);
         return true;
       }
       if (action === 'close-offline-map') {
@@ -338,6 +379,7 @@ export function HikARScreen() {
     mapOpen,
     mapSelectedPoi,
     offlineMapOpen,
+    previewActive,
   ]);
 
   const finishIntro = async () => {
@@ -383,12 +425,25 @@ export function HikARScreen() {
               accuracyAlert={isCompassAccuracyAlert(orientation.accuracy)}
               onPressAlert={() => setCalibrateOpen(true)}
             />
+            {previewActive && previewSpot && !cameraPaused && (
+              <PreviewPill
+                spot={previewSpot}
+                nextSpot={nextPreviewSpot(pack, previewSpot.id)}
+                onSwitchSpot={() => {
+                  const next = nextPreviewSpot(pack, previewSpot.id);
+                  if (next) {
+                    setPreviewSpotId(next.id);
+                  }
+                }}
+                onExit={() => setPreviewSpotId(null)}
+              />
+            )}
           </View>
 
-          {settings.developerMode && settings.showSunMoonPath && fix && !cameraPaused && (
+          {settings.developerMode && settings.showSunMoonPath && arFix && !cameraPaused && !showOutOfRangeCard && (
             <SkyPathOverlay
-              latitude={fix.latitude}
-              longitude={fix.longitude}
+              latitude={arFix.latitude}
+              longitude={arFix.longitude}
               at={dateAtMinutes(new Date(), skyMinutes)}
               headingDeg={orientation.headingDeg}
               pitchDeg={orientation.pitchDeg}
@@ -396,11 +451,11 @@ export function HikARScreen() {
             />
           )}
 
-          {laidOut.map((layout) => (
+          {!showOutOfRangeCard && laidOut.map((layout) => (
             <MarkerLeader key={`leader-${layout.id}`} layout={layout} />
           ))}
 
-          {laidOut.map((layout) =>
+          {!showOutOfRangeCard && laidOut.map((layout) =>
             layout.kind === 'cluster' ? (
               <ClusterPill
                 key={layout.id}
@@ -420,7 +475,7 @@ export function HikARScreen() {
             ) : null,
           )}
 
-          {layoutEdgeIndicators(smoothed, size.width, size.height).map((indicator) => (
+          {!showOutOfRangeCard && layoutEdgeIndicators(smoothed, size.width, size.height).map((indicator) => (
             <EdgeIndicator
               key={indicator.item.poi.id}
               indicator={indicator}
@@ -453,6 +508,28 @@ export function HikARScreen() {
             <View style={styles.loading}>
               <Text style={styles.loadingText}>Finding GPS…</Text>
             </View>
+          )}
+
+          {showOutOfRangeCard && (
+            <OutOfRangeCard
+              title={outOfRangeTitle(packDistanceMeters, pack.manifest.name, settings.units)}
+              mapsCached={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
+              onPreview={() => {
+                const spot = defaultPreviewSpot(pack);
+                if (spot) {
+                  setPreviewSpotId(spot.id);
+                }
+              }}
+              onExploreMap={() => {
+                setMapFocus(pack.manifest.center);
+                setMapOpen(true);
+              }}
+              onDownloadMaps={() => {
+                setMapFocus(pack.manifest.center);
+                setMapOpen(true);
+                setOfflineMapOpen(true);
+              }}
+            />
           )}
         </View>
       )}
@@ -499,8 +576,9 @@ export function HikARScreen() {
         !calibrateOpen &&
         settings.developerMode &&
         settings.showSunMoonPath &&
-        fix &&
-        !mapOpen && (
+        arFix &&
+        !mapOpen &&
+        !showOutOfRangeCard && (
         <View
           pointerEvents="box-none"
           style={[
@@ -509,8 +587,8 @@ export function HikARScreen() {
           ]}
         >
           <SkyTimeScrubber
-            latitude={fix.latitude}
-            longitude={fix.longitude}
+            latitude={arFix.latitude}
+            longitude={arFix.longitude}
             day={new Date()}
             minutes={skyMinutes}
             onChangeMinutes={setSkyMinutes}
@@ -629,7 +707,7 @@ export function HikARScreen() {
         nearby={nearby}
         pois={pack.pois}
         dem={pack.dem}
-        user={fix}
+        user={arFix}
         userElevationM={userElevation}
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}
@@ -697,9 +775,9 @@ export function HikARScreen() {
         }}
       />
 
-      {alignOpen && fix && (
+      {alignOpen && arFix && (
         <TapToAlign
-          user={fix}
+          user={arFix}
           headingDeg={orientation.headingDeg}
           pois={pack.pois}
           onClose={() => setAlignOpen(false)}

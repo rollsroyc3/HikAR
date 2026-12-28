@@ -5,6 +5,7 @@ export type BackAction =
   | 'close-settings'
   | 'close-detail'
   | 'close-cluster'
+  | 'close-preview'
   | 'close-offline-map'
   | 'clear-map-selection'
   | 'close-map'
@@ -21,6 +22,7 @@ export interface BackNavigationState {
   mapOpen: boolean;
   mapSelectionOpen: boolean;
   offlineMapOpen?: boolean;
+  previewOpen?: boolean;
 }
 
 export function resolveBackAction(state: BackNavigationState): BackAction {
@@ -44,6 +46,9 @@ export function resolveBackAction(state: BackNavigationState): BackAction {
   }
   if (state.clusterOpen) {
     return 'close-cluster';
+  }
+  if (state.previewOpen && !state.mapOpen) {
+    return 'close-preview';
   }
   if (state.mapOpen && state.offlineMapOpen) {
     return 'close-offline-map';

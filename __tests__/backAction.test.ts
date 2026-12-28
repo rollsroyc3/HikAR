@@ -85,6 +85,13 @@ describe('Android back navigation', () => {
     expect(resolveBackAction({ ...bare, mapOpen: true })).toBe('close-map');
   });
 
+  it('exits Virtual AR Preview before leaving the camera view', () => {
+    expect(resolveBackAction({ ...bare, previewOpen: true })).toBe('close-preview');
+    expect(
+      resolveBackAction({ ...bare, previewOpen: true, settingsOpen: true }),
+    ).toBe('close-settings');
+  });
+
   it('exits only from the bare camera view', () => {
     expect(resolveBackAction(bare)).toBe('exit');
   });
