@@ -71,7 +71,7 @@ import {
 import {
   applyVirtualPreviewFix,
   defaultPreviewSpot,
-  nextPreviewSpot,
+  excludePreviewSelfPois,
   previewSpotById,
 } from '../ar/previewSpots';
 import { OutOfRangeCard } from '../components/ar/OutOfRangeCard';
@@ -167,6 +167,10 @@ export function HikARScreen() {
     () => applyVirtualPreviewFix(fix, previewSpot),
     [fix, previewSpot],
   );
+  const overlayPois = useMemo(
+    () => excludePreviewSelfPois(pack.pois, previewSpot),
+    [pack.pois, previewSpot],
+  );
   const packDistanceMeters = fix
     ? distanceToBoundingBoxMeters(fix, pack.manifest.boundingBox)
     : 0;
@@ -210,7 +214,7 @@ export function HikARScreen() {
       headingDeg: orientation.headingDeg,
       pitchDeg: orientation.pitchDeg,
       camera,
-      pois: pack.pois,
+      pois: overlayPois,
       dem: pack.dem,
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories,
@@ -223,6 +227,7 @@ export function HikARScreen() {
     orientation.pitchDeg,
     camera,
     pack,
+    overlayPois,
     settings.maxDistanceMeters,
     enabledCategories,
     settings.hideBehindRidge,
@@ -261,12 +266,12 @@ export function HikARScreen() {
       return [];
     }
     return nearbyList(
-      pack.pois,
+      overlayPois,
       arFix,
       settings.maxDistanceMeters,
       enabledCategories,
     );
-  }, [arFix, pack.pois, settings.maxDistanceMeters, enabledCategories]);
+  }, [arFix, overlayPois, settings.maxDistanceMeters, enabledCategories]);
 
   const onLayout = (event: LayoutChangeEvent) => {
     const { width, height } = event.nativeEvent.layout;
@@ -428,13 +433,6 @@ export function HikARScreen() {
             {previewActive && previewSpot && !cameraPaused && (
               <PreviewPill
                 spot={previewSpot}
-                nextSpot={nextPreviewSpot(pack, previewSpot.id)}
-                onSwitchSpot={() => {
-                  const next = nextPreviewSpot(pack, previewSpot.id);
-                  if (next) {
-                    setPreviewSpotId(next.id);
-                  }
-                }}
                 onExit={() => setPreviewSpotId(null)}
               />
             )}

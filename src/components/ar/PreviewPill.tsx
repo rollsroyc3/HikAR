@@ -4,25 +4,14 @@ import { PreviewSpot } from '../../ar/previewSpots';
 
 interface PreviewPillProps {
   spot: PreviewSpot;
-  nextSpot: PreviewSpot | null;
-  onSwitchSpot: () => void;
   onExit: () => void;
 }
 
-export function PreviewPill({
-  spot,
-  nextSpot,
-  onSwitchSpot,
-  onExit,
-}: PreviewPillProps) {
+export function PreviewPill({ spot, onExit }: PreviewPillProps) {
   return (
     <View style={styles.wrap}>
       <Text style={styles.label}>Previewing: {spot.name}</Text>
-      {nextSpot && nextSpot.id !== spot.id && (
-        <Pressable style={styles.chip} onPress={onSwitchSpot}>
-          <Text style={styles.chipText}>{nextSpot.name}</Text>
-        </Pressable>
-      )}
+      <Text style={styles.dot}>·</Text>
       <Pressable onPress={onExit}>
         <Text style={styles.exit}>Exit</Text>
       </Pressable>
@@ -49,16 +38,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 12,
   },
-  chip: {
-    backgroundColor: 'rgba(240,180,41,0.16)',
-    borderRadius: 999,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-  },
-  chipText: {
-    color: '#F0B429',
+  dot: {
+    color: 'rgba(255,255,255,0.55)',
     fontWeight: '700',
-    fontSize: 11,
+    fontSize: 12,
   },
   exit: {
     color: '#F0B429',

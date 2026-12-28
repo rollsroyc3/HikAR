@@ -8,9 +8,9 @@ import {
 import {
   applyVirtualPreviewFix,
   defaultPreviewSpot,
-  nextPreviewSpot,
+  excludePreviewSelfPois,
   OUT_OF_RANGE_METERS,
-  previewSpotsForPack,
+  previewSpotForPack,
 } from '../src/ar/previewSpots';
 import { projectNearbyPois } from '../src/ar/selectPois';
 import { resolveElevation } from '../src/geo/dem';
@@ -70,25 +70,34 @@ describe('out-of-range pack distance', () => {
 });
 
 describe('virtual AR preview spots', () => {
-  it('resolves curated RRG and Aurora overlooks from pack POIs and DEM elevation', () => {
-    const rrgSpots = previewSpotsForPack(rrg);
-    expect(rrgSpots.map((spot) => spot.id)).toEqual(['natural-bridge', 'auxier-ridge']);
-    expect(rrgSpots[0].name).toBe('Natural Bridge');
-    expect(rrgSpots[1].name).toBe('Auxier Ridge Overlook');
-    expect(rrgSpots[0].latitude).toBe(
-      rrg.pois.find((poi) => poi.id === 'natural-bridge')?.latitude,
+  it('resolves one curated preview spot per pack from POI coordinates and DEM elevation', () => {
+    const rrgSpot = previewSpotForPack(rrg);
+    expect(rrgSpot?.id).toBe('auxier-ridge');
+    expect(rrgSpot?.name).toBe('Auxier Ridge');
+    expect(rrgSpot?.latitude).toBe(
+      rrg.pois.find((poi) => poi.id === 'auxier-ridge')?.latitude,
     );
-    expect(rrgSpots[0].elevationMeters).toBeGreaterThan(200);
+    expect(rrgSpot?.elevationMeters).toBeGreaterThan(200);
+    expect(defaultPreviewSpot(rrg)?.id).toBe('auxier-ridge');
 
-    const auroraSpots = previewSpotsForPack(aurora);
-    expect(auroraSpots.map((spot) => spot.id)).toEqual(['hillforest', 'veraestau']);
-    expect(defaultPreviewSpot(rrg)?.id).toBe('natural-bridge');
+    const auroraSpot = previewSpotForPack(aurora);
+    expect(auroraSpot?.id).toBe('hillforest');
+    expect(auroraSpot?.name).toBe('Hillforest');
   });
 
-  it('switches between the two curated preview spots', () => {
-    expect(nextPreviewSpot(rrg, 'natural-bridge')?.id).toBe('auxier-ridge');
-    expect(nextPreviewSpot(rrg, 'auxier-ridge')?.id).toBe('natural-bridge');
-    expect(nextPreviewSpot(aurora, 'hillforest')?.id).toBe('veraestau');
+  it('excludes the preview spot POI and any landmark within 15 m of the virtual camera', () => {
+    const spot = defaultPreviewSpot(rrg)!;
+    const filtered = excludePreviewSelfPois(rrg.pois, spot);
+    expect(filtered.some((poi) => poi.id === 'auxier-ridge')).toBe(false);
+    expect(filtered.length).toBe(rrg.pois.length - 1);
+
+    const nearbyClone = {
+      ...rrg.pois.find((poi) => poi.id === 'auxier-ridge')!,
+      id: 'auxier-stand-in',
+      latitude: spot.latitude + 0.00005,
+    };
+    expect(excludePreviewSelfPois([nearbyClone], spot)).toEqual([]);
+    expect(excludePreviewSelfPois(rrg.pois, null)).toHaveLength(rrg.pois.length);
   });
 
   it('overrides live GPS with the preview spot while keeping AR projection live', () => {
@@ -118,13 +127,14 @@ describe('virtual AR preview spots', () => {
         horizontalFovDeg: 66,
         verticalFovDeg: 110,
       },
-      pois: rrg.pois,
+      pois: excludePreviewSelfPois(rrg.pois, spot),
       dem: rrg.dem,
       maxDistanceMeters: 12875,
       enabledCategories: new Set(rrg.pois.map((poi) => poi.category)),
       hideBehindRidge: false,
     });
     expect(projected.length).toBeGreaterThan(0);
+    expect(projected.some((item) => item.poi.id === 'auxier-ridge')).toBe(false);
     expect(projected.some((item) => item.distanceMeters < 8000)).toBe(true);
   });
 });

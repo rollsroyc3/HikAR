@@ -1,8 +1,10 @@
 import { lookupElevation, resolveElevation } from '../geo/dem';
-import { ParkPack, PointOfInterest, UserFix } from '../types';
+import { distanceMeters } from '../geo/haversine';
+import { LatLon, ParkPack, PointOfInterest, UserFix } from '../types';
 
 export const OUT_OF_RANGE_MILES = 20;
 export const OUT_OF_RANGE_METERS = OUT_OF_RANGE_MILES * 1609.344;
+export const PREVIEW_SELF_POI_RADIUS_METERS = 15;
 
 export interface PreviewSpot {
   id: string;
@@ -13,23 +15,16 @@ export interface PreviewSpot {
   elevationMeters: number;
 }
 
-const PACK_PREVIEW_POIS: Record<string, Array<{ poiId: string; name?: string }>> = {
-  'red-river-gorge': [
-    { poiId: 'natural-bridge', name: 'Natural Bridge' },
-    { poiId: 'auxier-ridge', name: 'Auxier Ridge Overlook' },
-  ],
-  'aurora-in-test': [
-    { poiId: 'hillforest', name: 'Hillforest' },
-    { poiId: 'veraestau', name: 'Veraestau' },
-  ],
+const PACK_PREVIEW_POI: Record<string, { poiId: string; name: string }> = {
+  'red-river-gorge': { poiId: 'auxier-ridge', name: 'Auxier Ridge' },
+  'aurora-in-test': { poiId: 'hillforest', name: 'Hillforest' },
 };
 
-function fallbackPreviewPois(pack: ParkPack): Array<{ poiId: string; name?: string }> {
-  return pack.pois
-    .filter((poi) => poi.category === 'overlook' || poi.category === 'arch')
-    .sort((a, b) => b.notability - a.notability || a.name.localeCompare(b.name))
-    .slice(0, 2)
-    .map((poi) => ({ poiId: poi.id, name: poi.name }));
+function fallbackPreviewPoi(pack: ParkPack): { poiId: string; name: string } | null {
+  const poi = pack.pois
+    .filter((item) => item.category === 'overlook' || item.category === 'arch')
+    .sort((a, b) => b.notability - a.notability || a.name.localeCompare(b.name))[0];
+  return poi ? { poiId: poi.id, name: poi.name } : null;
 }
 
 function spotFromPoi(
@@ -51,40 +46,47 @@ function spotFromPoi(
   };
 }
 
-export function previewSpotsForPack(pack: ParkPack): PreviewSpot[] {
-  const curated = PACK_PREVIEW_POIS[pack.manifest.id] ?? fallbackPreviewPois(pack);
-  return curated
-    .map((entry) => {
-      const poi = pack.pois.find((item) => item.id === entry.poiId);
-      return poi ? spotFromPoi(pack, poi, entry.name) : null;
-    })
-    .filter((spot): spot is PreviewSpot => spot != null);
+export function previewSpotForPack(pack: ParkPack): PreviewSpot | null {
+  const curated = PACK_PREVIEW_POI[pack.manifest.id] ?? fallbackPreviewPoi(pack);
+  if (!curated) {
+    return null;
+  }
+  const poi = pack.pois.find((item) => item.id === curated.poiId);
+  return poi ? spotFromPoi(pack, poi, curated.name) : null;
 }
 
 export function defaultPreviewSpot(pack: ParkPack): PreviewSpot | null {
-  return previewSpotsForPack(pack)[0] ?? null;
-}
-
-export function nextPreviewSpot(
-  pack: ParkPack,
-  currentId: string | null,
-): PreviewSpot | null {
-  const spots = previewSpotsForPack(pack);
-  if (spots.length === 0) {
-    return null;
-  }
-  const index = spots.findIndex((spot) => spot.id === currentId);
-  return spots[(index + 1) % spots.length];
+  return previewSpotForPack(pack);
 }
 
 export function previewSpotById(
   pack: ParkPack,
   spotId: string | null,
 ): PreviewSpot | null {
-  if (!spotId) {
-    return defaultPreviewSpot(pack);
+  const spot = previewSpotForPack(pack);
+  if (!spot) {
+    return null;
   }
-  return previewSpotsForPack(pack).find((spot) => spot.id === spotId) ?? defaultPreviewSpot(pack);
+  if (!spotId || spot.id === spotId) {
+    return spot;
+  }
+  return spot;
+}
+
+export function excludePreviewSelfPois(
+  pois: PointOfInterest[],
+  spot: PreviewSpot | null,
+  radiusMeters = PREVIEW_SELF_POI_RADIUS_METERS,
+): PointOfInterest[] {
+  if (!spot) {
+    return pois;
+  }
+  return pois.filter((poi) => {
+    if (poi.id === spot.poiId) {
+      return false;
+    }
+    return distanceMeters(spot, poi) > radiusMeters;
+  });
 }
 
 export function applyVirtualPreviewFix(
@@ -101,4 +103,12 @@ export function applyVirtualPreviewFix(
     accuracyMeters: liveFix?.accuracyMeters ?? 0,
     timestamp: liveFix?.timestamp ?? Date.now(),
   };
+}
+
+export function isPreviewSelfPoi(
+  poi: LatLon & { id?: string },
+  spot: PreviewSpot,
+  radiusMeters = PREVIEW_SELF_POI_RADIUS_METERS,
+): boolean {
+  return poi.id === spot.poiId || distanceMeters(spot, poi) <= radiusMeters;
 }
