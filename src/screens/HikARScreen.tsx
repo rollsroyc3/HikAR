@@ -708,6 +708,7 @@ export function HikARScreen() {
         pois={pack.pois}
         dem={pack.dem}
         user={arFix}
+        liveUser={fix}
         userElevationM={userElevation}
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}

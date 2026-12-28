@@ -3,6 +3,7 @@ import {
   Animated,
   Dimensions,
   Keyboard,
+  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -47,6 +48,11 @@ import {
 } from '../../ar/nearbySearch';
 import { estimateOfflineTopo, formatCacheSize } from '../../map/offlineBounds';
 import { OfflineCacheRecord } from '../../services/offlineMaps';
+import {
+  buildFeedbackFormUrl,
+  formatFeedbackAppInfo,
+  formatFeedbackCoords,
+} from '../../utils/feedback';
 
 interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
@@ -65,6 +71,7 @@ interface FilterSettingsSheetProps {
   pois: PointOfInterest[];
   dem: ElevationGrid;
   user: LatLon | null;
+  liveUser?: LatLon | null;
   userElevationM: number;
   packName: string;
   packVersion: string;
@@ -93,6 +100,7 @@ export function FilterSettingsSheet({
   pois,
   dem,
   user,
+  liveUser = null,
   userElevationM,
   packName,
   packVersion,
@@ -583,6 +591,35 @@ export function FilterSettingsSheet({
               <Text style={styles.alignText}>How HikAR works</Text>
             </Pressable>
 
+            <Text style={styles.section}>Feedback</Text>
+            <Pressable
+              style={styles.alignButton}
+              onPress={() => {
+                Linking.openURL(
+                  buildFeedbackFormUrl({
+                    type: 'Bug report',
+                    appInfo: formatFeedbackAppInfo(packName, Platform.OS),
+                  }),
+                ).catch(() => undefined);
+              }}
+            >
+              <Text style={styles.alignText}>Report a bug or request a feature</Text>
+            </Pressable>
+            <Pressable
+              style={styles.alignButton}
+              onPress={() => {
+                Linking.openURL(
+                  buildFeedbackFormUrl({
+                    type: 'Missing landmark (POI)',
+                    coords: formatFeedbackCoords(liveUser ?? user),
+                    appInfo: formatFeedbackAppInfo(packName, Platform.OS),
+                  }),
+                ).catch(() => undefined);
+              }}
+            >
+              <Text style={styles.alignText}>Suggest a landmark (POI)</Text>
+            </Pressable>
+
             <View style={styles.row}>
               <View>
                 <Text style={styles.rowLabel}>Developer tools</Text>
@@ -694,6 +731,8 @@ export function FilterSettingsSheet({
                 )}
               </>
             )}
+
+            <Text style={styles.originFooter}>Born in the Red River Gorge · 2024</Text>
           </ScrollView>
         )}
       </Animated.View>
@@ -1008,6 +1047,13 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
+  },
+  originFooter: {
+    color: 'rgba(255,255,255,0.38)',
+    textAlign: 'center',
+    fontSize: 12,
+    marginTop: 28,
+    marginBottom: 12,
   },
   alignText: {
     color: '#fff',
