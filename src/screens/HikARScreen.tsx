@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding, resolvedBottomInset } from '../layout/safeArea';
 import { packManager } from '../packs/PackManager';
 import { resolveElevation } from '../geo/dem';
+import { normalizeHeading } from '../geo/angles';
 import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
 import { buildPoiDetail, poiDetailFromProjected } from '../ar/poiDetail';
@@ -76,6 +77,8 @@ import {
 } from '../ar/previewSpots';
 import { OutOfRangeCard } from '../components/ar/OutOfRangeCard';
 import { PreviewPill } from '../components/ar/PreviewPill';
+import { SyntheticTerrainBackdrop } from '../components/ar/SyntheticTerrainBackdrop';
+import { getDemSkyline } from '../ar/demSkyline';
 
 const HORIZONTAL_FOV = 66;
 
@@ -93,6 +96,7 @@ export function HikARScreen() {
   const [calibrateOpen, setCalibrateOpen] = useState(false);
   const [offlineMapOpen, setOfflineMapOpen] = useState(false);
   const [previewSpotId, setPreviewSpotId] = useState<string | null>(null);
+  const [previewDragDeg, setPreviewDragDeg] = useState(0);
   const [skyMinutes, setSkyMinutes] = useState(() => minutesSinceMidnight(new Date()));
   const [selected, setSelected] = useState<ProjectedPoi | null>(null);
   const [clusterItems, setClusterItems] = useState<ProjectedPoi[] | null>(null);
@@ -163,6 +167,13 @@ export function HikARScreen() {
     [pack, previewSpotId],
   );
   const previewActive = previewSpot != null;
+  const viewHeadingDeg = previewActive
+    ? normalizeHeading(orientation.headingDeg + previewDragDeg)
+    : orientation.headingDeg;
+  const previewSkyline = useMemo(
+    () => (previewSpot ? getDemSkyline(pack.dem, previewSpot) : null),
+    [pack.dem, previewSpot],
+  );
   const arFix = useMemo(
     () => applyVirtualPreviewFix(fix, previewSpot),
     [fix, previewSpot],
@@ -211,7 +222,7 @@ export function HikARScreen() {
     return projectNearbyPois({
       user: arFix,
       userElevationM: userElevation,
-      headingDeg: orientation.headingDeg,
+      headingDeg: viewHeadingDeg,
       pitchDeg: orientation.pitchDeg,
       camera,
       pois: overlayPois,
@@ -223,7 +234,7 @@ export function HikARScreen() {
   }, [
     arFix,
     userElevation,
-    orientation.headingDeg,
+    viewHeadingDeg,
     orientation.pitchDeg,
     camera,
     pack,
@@ -296,7 +307,7 @@ export function HikARScreen() {
     const rebuilt = projectNearbyPois({
       user: arFix,
       userElevationM: userElevation,
-      headingDeg: orientation.headingDeg,
+      headingDeg: viewHeadingDeg,
       pitchDeg: orientation.pitchDeg,
       camera,
       pois: [poi],
@@ -354,6 +365,7 @@ export function HikARScreen() {
       }
       if (action === 'close-preview') {
         setPreviewSpotId(null);
+        setPreviewDragDeg(0);
         return true;
       }
       if (action === 'close-offline-map') {
@@ -418,7 +430,17 @@ export function HikARScreen() {
 
   return (
     <View style={styles.root} onLayout={onLayout}>
-      {!mapOpen && (
+      {!mapOpen && previewActive && previewSkyline && (
+        <SyntheticTerrainBackdrop
+          skyline={previewSkyline}
+          headingDeg={viewHeadingDeg}
+          pitchDeg={orientation.pitchDeg}
+          camera={camera}
+          dragHeadingDeg={previewDragDeg}
+          onDragHeadingChange={setPreviewDragDeg}
+        />
+      )}
+      {!mapOpen && !previewActive && (
         <CameraPreview active={isCameraPreviewActive(cameraOverlayState)} />
       )}
 
@@ -426,14 +448,17 @@ export function HikARScreen() {
         <View style={styles.overlay} pointerEvents="box-none">
           <View style={[styles.topChrome, { paddingTop: insets.top + 8 }]}>
             <CompassTape
-              headingDeg={orientation.headingDeg}
+              headingDeg={viewHeadingDeg}
               accuracyAlert={isCompassAccuracyAlert(orientation.accuracy)}
               onPressAlert={() => setCalibrateOpen(true)}
             />
             {previewActive && previewSpot && !cameraPaused && (
               <PreviewPill
                 spot={previewSpot}
-                onExit={() => setPreviewSpotId(null)}
+                onExit={() => {
+                  setPreviewSpotId(null);
+                  setPreviewDragDeg(0);
+                }}
               />
             )}
           </View>
@@ -443,7 +468,7 @@ export function HikARScreen() {
               latitude={arFix.latitude}
               longitude={arFix.longitude}
               at={dateAtMinutes(new Date(), skyMinutes)}
-              headingDeg={orientation.headingDeg}
+              headingDeg={viewHeadingDeg}
               pitchDeg={orientation.pitchDeg}
               camera={camera}
             />
@@ -515,6 +540,7 @@ export function HikARScreen() {
               onPreview={() => {
                 const spot = defaultPreviewSpot(pack);
                 if (spot) {
+                  setPreviewDragDeg(0);
                   setPreviewSpotId(spot.id);
                 }
               }}
@@ -777,7 +803,7 @@ export function HikARScreen() {
       {alignOpen && arFix && (
         <TapToAlign
           user={arFix}
-          headingDeg={orientation.headingDeg}
+          headingDeg={viewHeadingDeg}
           pois={pack.pois}
           onClose={() => setAlignOpen(false)}
           onAlign={(offset) => {
