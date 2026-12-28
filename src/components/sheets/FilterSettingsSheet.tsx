@@ -502,7 +502,7 @@ export function FilterSettingsSheet({
                   {phase === 'ready' ? (
                     <View style={styles.offlineRow}>
                       <Text style={styles.offlineReady}>
-                        Offline topo ready · {formatCacheSize(record?.bytes ?? 0)}
+                        Offline map ready · {formatCacheSize(record?.bytes ?? 0)}
                       </Text>
                       <Pressable onPress={() => onRemoveTopo(pack.manifest.id)}>
                         <Text style={styles.offlineAction}>Remove</Text>
@@ -535,7 +535,7 @@ export function FilterSettingsSheet({
                         onPress={() => onDownloadTopo(pack)}
                       >
                         <Text style={styles.offlineButtonText}>
-                          {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'} · ~
+                          {phase === 'error' ? 'Retry offline map' : 'Download Topo + Satellite'} · ~
                           {estimate.estimatedMb} MB
                         </Text>
                       </Pressable>

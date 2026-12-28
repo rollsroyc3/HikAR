@@ -12,7 +12,8 @@ import {
   probeTopoNetwork,
   reduceOfflineCache,
 } from './offlineMaps';
-import { offlineTopoPackKey } from '../map/offlineBounds';
+import { offlineMapPackKeys } from '../map/offlineBounds';
+import { combineOfflineLayerProgress } from './offlineMaps';
 import {
   loadOfflineTopoUpdatedAt,
   saveOfflineTopoUpdatedAt,
@@ -31,16 +32,32 @@ export function useOfflineMaps(packs: ParkPack[]) {
     setRecords((current) => {
       const next = { ...current };
       for (const pack of packsRef.current) {
-        const key = offlineTopoPackKey(pack.manifest.id);
-        const match = listed.find((item) => item.key === key);
+        const keys = offlineMapPackKeys(pack.manifest.id);
+        const topo = listed.find((item) => item.key === keys.topo);
+        const satellite = listed.find((item) => item.key === keys.satellite);
+        const combined = combineOfflineLayerProgress([
+          {
+            percentage: topo?.status.percentage ?? 0,
+            bytes: topo?.status.completedResourceSize ?? 0,
+            complete: topo?.status.state === 'complete',
+          },
+          {
+            percentage: satellite?.status.percentage ?? 0,
+            bytes: satellite?.status.completedResourceSize ?? 0,
+            complete: satellite?.status.state === 'complete',
+          },
+        ]);
         const base = next[pack.manifest.id] ?? emptyOfflineCacheRecord(pack.manifest.id);
-        next[pack.manifest.id] = reduceOfflineCache(base, {
-          type: 'listed',
-          nativeId: match?.nativeId ?? null,
-          complete: match?.status.state === 'complete',
-          bytes: match?.status.completedResourceSize ?? 0,
-          updatedAt: updatedAtByPack[pack.manifest.id] ?? base.updatedAt,
-        });
+        next[pack.manifest.id] = {
+          ...reduceOfflineCache(base, {
+            type: 'listed',
+            nativeId: topo?.nativeId ?? null,
+            complete: combined.complete,
+            bytes: combined.bytes,
+            updatedAt: updatedAtByPack[pack.manifest.id] ?? base.updatedAt,
+          }),
+          satelliteNativeId: satellite?.nativeId ?? null,
+        };
       }
       return offlineRecordsEqual(current, next) ? current : next;
     });
@@ -71,7 +88,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
         if (!onlineNow) {
           throw new Error('No internet connection');
         }
-        const { nativeId } = await downloadOfflineTopo(
+        const { nativeId, satelliteNativeId } = await downloadOfflineTopo(
           pack,
           (status) => {
             const completedAt = status.state === 'complete' ? Date.now() : null;
@@ -84,6 +101,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
                 {
                   ...(current[pack.manifest.id] ?? emptyOfflineCacheRecord(pack.manifest.id)),
                   nativeId,
+                  satelliteNativeId,
                 },
                 status.state === 'complete'
                   ? {
@@ -114,6 +132,7 @@ export function useOfflineMaps(packs: ParkPack[]) {
           [pack.manifest.id]: {
             ...(current[pack.manifest.id] ?? emptyOfflineCacheRecord(pack.manifest.id)),
             nativeId,
+            satelliteNativeId,
           },
         }));
       } catch (error) {
@@ -131,9 +150,10 @@ export function useOfflineMaps(packs: ParkPack[]) {
   );
 
   const cancel = useCallback(async (packId: string) => {
-    const nativeId = records[packId]?.nativeId;
-    if (nativeId) {
-      await cancelOfflineTopo(nativeId);
+    const nativeId = records[packId]?.nativeId ?? null;
+    const satelliteNativeId = records[packId]?.satelliteNativeId ?? null;
+    if (nativeId || satelliteNativeId) {
+      await cancelOfflineTopo(nativeId, satelliteNativeId);
     }
     setRecords((current) => ({
       ...current,
@@ -145,10 +165,11 @@ export function useOfflineMaps(packs: ParkPack[]) {
   }, [records]);
 
   const remove = useCallback(async (packId: string) => {
-    const nativeId = records[packId]?.nativeId;
-    if (nativeId) {
-      await deleteOfflineTopo(nativeId);
-    }
+    await deleteOfflineTopo(
+      records[packId]?.nativeId ?? null,
+      records[packId]?.satelliteNativeId ?? null,
+      packId,
+    );
     saveOfflineTopoUpdatedAt(packId, null).catch(() => undefined);
     setRecords((current) => ({
       ...current,

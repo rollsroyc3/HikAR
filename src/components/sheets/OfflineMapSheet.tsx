@@ -78,14 +78,15 @@ export function OfflineMapSheet({
         <Text style={styles.packName}>{pack.manifest.name}</Text>
         <Text style={styles.status}>{offlineMapStatusLabel(record)}</Text>
         <Text style={styles.meta}>
-          {estimate.tileCount} tiles · {offlineMapSizeLabel(record, estimate.estimatedBytes)}
+          {estimate.tileCount} tiles · Topo + Satellite ·{' '}
+          {offlineMapSizeLabel(record, estimate.estimatedBytes)}
         </Text>
         {phase === 'ready' && updated && (
           <Text style={styles.meta}>Last updated {updated}</Text>
         )}
         <Text style={styles.note}>
-          Landmarks and elevation are already bundled offline. This download caches USGS topo
-          map tiles for the active pack.
+          Landmarks and elevation are already bundled offline. This download caches USGS Topo
+          and Satellite tiles for the active pack.
         </Text>
         {phase === 'downloading' ? (
           <View>
@@ -105,7 +106,7 @@ export function OfflineMapSheet({
         ) : (
           <Pressable style={styles.primary} onPress={onDownload}>
             <Text style={styles.primaryText}>
-              {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'}
+              {phase === 'error' ? 'Retry offline map' : 'Download offline map'}
             </Text>
           </Pressable>
         )}

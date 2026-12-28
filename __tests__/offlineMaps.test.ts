@@ -1,11 +1,17 @@
 import { packManager } from '../src/packs/PackManager';
 import {
+  estimateOfflineTileCount,
   estimateOfflineTopo,
   OFFLINE_BOUNDS_BUFFER_DEG,
+  OFFLINE_SATELLITE_BYTES_PER_TILE,
+  OFFLINE_TOPO_BYTES_PER_TILE,
+  offlineMapPackKeys,
+  offlineSatellitePackKey,
   offlineTopoPackKey,
   paddedOfflineBounds,
 } from '../src/map/offlineBounds';
 import {
+  combineOfflineLayerProgress,
   emptyOfflineCacheRecord,
   offlinePackListKey,
   offlineRecordsEqual,
@@ -23,13 +29,39 @@ describe('offline topo bounds and estimates', () => {
     expect(bounds[3]).toBeGreaterThanOrEqual(pack.manifest.boundingBox.north + OFFLINE_BOUNDS_BUFFER_DEG);
   });
 
-  it('estimates a positive tile count and megabyte size for Aurora', () => {
-    const estimate = estimateOfflineTopo(packManager.get('aurora-in-test'));
-    expect(estimate.key).toBe('hikar-topo-aurora-in-test');
+  it('estimates a combined Topo and Satellite tile count and size for Aurora', () => {
+    const pack = packManager.get('aurora-in-test');
+    const estimate = estimateOfflineTopo(pack);
+    const tilesPerLayer = estimateOfflineTileCount(paddedOfflineBounds(pack));
+    expect(offlineMapPackKeys(pack.manifest.id)).toEqual({
+      topo: 'hikar-topo-aurora-in-test',
+      satellite: 'hikar-sat-aurora-in-test',
+    });
+    expect(offlineSatellitePackKey(pack.manifest.id)).toBe('hikar-sat-aurora-in-test');
+    expect(estimate.keys).toEqual(offlineMapPackKeys(pack.manifest.id));
     expect(estimate.minZoom).toBe(10);
     expect(estimate.maxZoom).toBe(15);
-    expect(estimate.tileCount).toBeGreaterThan(10);
+    expect(estimate.tilesPerLayer).toBe(tilesPerLayer);
+    expect(estimate.tileCount).toBe(tilesPerLayer * 2);
+    expect(estimate.estimatedBytes).toBe(
+      tilesPerLayer * (OFFLINE_TOPO_BYTES_PER_TILE + OFFLINE_SATELLITE_BYTES_PER_TILE),
+    );
     expect(estimate.estimatedMb).toBeGreaterThan(0);
+  });
+
+  it('averages Topo and Satellite progress into one combined download state', () => {
+    expect(
+      combineOfflineLayerProgress([
+        { percentage: 100, bytes: 2000, complete: true },
+        { percentage: 40, bytes: 800, complete: false },
+      ]),
+    ).toEqual({ percentage: 70, bytes: 2800, complete: false });
+    expect(
+      combineOfflineLayerProgress([
+        { percentage: 100, bytes: 2000, complete: true },
+        { percentage: 100, bytes: 1800, complete: true },
+      ]).complete,
+    ).toBe(true);
   });
 });
 

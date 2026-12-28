@@ -6,6 +6,9 @@ import { ParkPack } from '../types';
 import { buildMapStyle, USGS_TOPO_TILES } from '../map/styles';
 import {
   estimateOfflineTopo,
+  isOfflineMapPackKey,
+  offlineMapPackKeys,
+  offlineSatellitePackKey,
   offlineTopoPackKey,
 } from '../map/offlineBounds';
 
@@ -15,6 +18,7 @@ export interface OfflineCacheRecord {
   packId: string;
   key: string;
   nativeId: string | null;
+  satelliteNativeId: string | null;
   phase: OfflineCachePhase;
   percentage: number;
   bytes: number;
@@ -57,6 +61,7 @@ export function offlineRecordsEqual(
       a.packId === b.packId &&
       a.key === b.key &&
       a.nativeId === b.nativeId &&
+      a.satelliteNativeId === b.satelliteNativeId &&
       a.phase === b.phase &&
       a.percentage === b.percentage &&
       a.bytes === b.bytes &&
@@ -71,6 +76,7 @@ export function emptyOfflineCacheRecord(packId: string): OfflineCacheRecord {
     packId,
     key: offlineTopoPackKey(packId),
     nativeId: null,
+    satelliteNativeId: null,
     phase: 'missing',
     percentage: 0,
     bytes: 0,
@@ -139,6 +145,27 @@ export function topoStyleJson(): string {
   return JSON.stringify(buildMapStyle('usgs-topo'));
 }
 
+export function satelliteStyleJson(): string {
+  return JSON.stringify(buildMapStyle('satellite'));
+}
+
+export function combineOfflineLayerProgress(
+  layers: Array<{ percentage: number; bytes: number; complete: boolean }>,
+): { percentage: number; bytes: number; complete: boolean } {
+  if (layers.length === 0) {
+    return { percentage: 0, bytes: 0, complete: false };
+  }
+  const bytes = layers.reduce((sum, layer) => sum + layer.bytes, 0);
+  const percentage = Math.round(
+    layers.reduce((sum, layer) => sum + layer.percentage, 0) / layers.length,
+  );
+  return {
+    percentage,
+    bytes,
+    complete: layers.every((layer) => layer.complete),
+  };
+}
+
 function metadataKey(metadata: Record<string, unknown> | undefined): string | null {
   const key = metadata?.key;
   return typeof key === 'string' ? key : null;
@@ -151,7 +178,7 @@ export async function listOfflineTopoPacks(): Promise<
   const listed = [];
   for (const pack of packs) {
     const key = metadataKey(pack.metadata);
-    if (!key?.startsWith('hikar-topo-')) {
+    if (!key || !isOfflineMapPackKey(key)) {
       continue;
     }
     listed.push({
@@ -179,16 +206,16 @@ export async function probeTopoNetwork(): Promise<boolean> {
   }
 }
 
-export async function downloadOfflineTopo(
+async function downloadOfflineLayer(
   pack: ParkPack,
+  key: string,
+  mapStyle: string,
   onProgress: (status: OfflinePackStatus) => void,
   onError: (message: string) => void,
 ): Promise<{ nativeId: string }> {
   const estimate = estimateOfflineTopo(pack);
-  OfflineManager.setTileCountLimit(Math.max(6000, estimate.tileCount * 2));
-
   const existing = (await OfflineManager.getPacks()).find(
-    (item) => metadataKey(item.metadata) === estimate.key,
+    (item) => metadataKey(item.metadata) === key,
   );
   if (existing) {
     const status = await existing.status();
@@ -207,11 +234,11 @@ export async function downloadOfflineTopo(
 
   const created = await OfflineManager.createPack(
     {
-      mapStyle: topoStyleJson(),
+      mapStyle,
       bounds: estimate.bounds,
       minZoom: estimate.minZoom,
       maxZoom: estimate.maxZoom,
-      metadata: { key: estimate.key, packId: pack.manifest.id },
+      metadata: { key, packId: pack.manifest.id },
     },
     (_offlinePack, status) => onProgress(status),
     (_offlinePack, error) => onError(error.message),
@@ -219,12 +246,98 @@ export async function downloadOfflineTopo(
   return { nativeId: created.id };
 }
 
-export async function cancelOfflineTopo(nativeId: string): Promise<void> {
-  const pack = await OfflineManager.getPack(nativeId);
-  await pack.pause();
+export async function downloadOfflineTopo(
+  pack: ParkPack,
+  onProgress: (status: {
+    percentage: number;
+    completedResourceSize: number;
+    state: string;
+  }) => void,
+  onError: (message: string) => void,
+): Promise<{ nativeId: string; satelliteNativeId: string }> {
+  const estimate = estimateOfflineTopo(pack);
+  OfflineManager.setTileCountLimit(Math.max(12000, estimate.tileCount * 2));
+
+  const layerStatus = {
+    topo: { percentage: 0, bytes: 0, complete: false },
+    satellite: { percentage: 0, bytes: 0, complete: false },
+  };
+
+  const emit = () => {
+    const combined = combineOfflineLayerProgress([
+      layerStatus.topo,
+      layerStatus.satellite,
+    ]);
+    onProgress({
+      percentage: combined.percentage,
+      completedResourceSize: combined.bytes,
+      state: combined.complete ? 'complete' : 'active',
+    });
+  };
+
+  const track =
+    (layer: 'topo' | 'satellite') =>
+    (status: OfflinePackStatus) => {
+      layerStatus[layer] = {
+        percentage: status.percentage,
+        bytes: status.completedResourceSize,
+        complete: status.state === 'complete',
+      };
+      emit();
+    };
+
+  const keys = offlineMapPackKeys(pack.manifest.id);
+  const [topo, satellite] = await Promise.all([
+    downloadOfflineLayer(pack, keys.topo, topoStyleJson(), track('topo'), onError),
+    downloadOfflineLayer(
+      pack,
+      keys.satellite,
+      satelliteStyleJson(),
+      track('satellite'),
+      onError,
+    ),
+  ]);
+  return { nativeId: topo.nativeId, satelliteNativeId: satellite.nativeId };
 }
 
-export async function deleteOfflineTopo(nativeId: string): Promise<void> {
-  OfflineManager.removeListener(nativeId);
-  await OfflineManager.deletePack(nativeId);
+export async function cancelOfflineTopo(
+  nativeId: string | null,
+  satelliteNativeId?: string | null,
+): Promise<void> {
+  for (const id of [nativeId, satelliteNativeId]) {
+    if (!id) {
+      continue;
+    }
+    const pack = await OfflineManager.getPack(id);
+    await pack.pause();
+  }
 }
+
+export async function deleteOfflineTopo(
+  nativeId: string | null,
+  satelliteNativeId?: string | null,
+  packId?: string,
+): Promise<void> {
+  const ids = new Set<string>();
+  if (nativeId) {
+    ids.add(nativeId);
+  }
+  if (satelliteNativeId) {
+    ids.add(satelliteNativeId);
+  }
+  if (packId) {
+    const keys = offlineMapPackKeys(packId);
+    const listed = await listOfflineTopoPacks();
+    for (const item of listed) {
+      if (item.key === keys.topo || item.key === keys.satellite) {
+        ids.add(item.nativeId);
+      }
+    }
+  }
+  for (const id of ids) {
+    OfflineManager.removeListener(id);
+    await OfflineManager.deletePack(id);
+  }
+}
+
+export { offlineSatellitePackKey, offlineTopoPackKey };

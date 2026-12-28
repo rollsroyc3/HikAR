@@ -491,7 +491,6 @@ export function HikARScreen() {
             setCarPin(null);
             saveCarPin(null).catch(() => undefined);
           }}
-          offlineTopoReady={offlineMaps.records[pack.manifest.id]?.phase === 'ready'}
         />
       )}
 

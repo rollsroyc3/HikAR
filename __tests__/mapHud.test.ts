@@ -19,7 +19,12 @@ describe('map HUD layout', () => {
   it('keeps the Camera button and attribution above the navbar', () => {
     const layout = mapHudLayout({ top: 24, bottom: 0 });
     expect(layout.cameraBottom).toBeGreaterThanOrEqual(16);
-    expect(layout.attributionBottom).toBe(layout.cameraBottom);
+    expect(layout.ornamentBottom).toBeGreaterThan(layout.cameraBottom);
+    expect(layout.logoPosition.bottom).toBe(layout.ornamentBottom);
+    expect(layout.attributionPosition.bottom).toBe(layout.ornamentBottom);
+    expect(layout.logoPosition.left).toBe(10);
+    expect(layout.attributionPosition.right).toBe(10);
+    expect(layout.attributionBottom).toBeGreaterThan(layout.ornamentBottom);
     expect(MAP_HUD_BUTTON).toBe(40);
   });
 });

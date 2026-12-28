@@ -6,12 +6,16 @@ export const OFFLINE_TOPO_MAX_ZOOM = 15;
 export const OFFLINE_BOUNDS_BUFFER_DEG = 0.03;
 /** Rough average size of a USGS USTopo raster tile. */
 export const OFFLINE_TOPO_BYTES_PER_TILE = 28_000;
+/** Rough average size of a USGS imagery raster tile. */
+export const OFFLINE_SATELLITE_BYTES_PER_TILE = 36_000;
 
 export interface OfflineTopoEstimate {
   key: string;
+  keys: { topo: string; satellite: string };
   bounds: [west: number, south: number, east: number, north: number];
   minZoom: number;
   maxZoom: number;
+  tilesPerLayer: number;
   tileCount: number;
   estimatedBytes: number;
   estimatedMb: number;
@@ -19,6 +23,21 @@ export interface OfflineTopoEstimate {
 
 export function offlineTopoPackKey(packId: string): string {
   return `hikar-topo-${packId}`;
+}
+
+export function offlineSatellitePackKey(packId: string): string {
+  return `hikar-sat-${packId}`;
+}
+
+export function offlineMapPackKeys(packId: string): { topo: string; satellite: string } {
+  return {
+    topo: offlineTopoPackKey(packId),
+    satellite: offlineSatellitePackKey(packId),
+  };
+}
+
+export function isOfflineMapPackKey(key: string): boolean {
+  return key.startsWith('hikar-topo-') || key.startsWith('hikar-sat-');
 }
 
 function unionBounds(pack: ParkPack): BoundingBox {
@@ -77,13 +96,18 @@ export function estimateOfflineTileCount(
 
 export function estimateOfflineTopo(pack: ParkPack): OfflineTopoEstimate {
   const bounds = paddedOfflineBounds(pack);
-  const tileCount = estimateOfflineTileCount(bounds);
-  const estimatedBytes = tileCount * OFFLINE_TOPO_BYTES_PER_TILE;
+  const tilesPerLayer = estimateOfflineTileCount(bounds);
+  const tileCount = tilesPerLayer * 2;
+  const estimatedBytes =
+    tilesPerLayer * (OFFLINE_TOPO_BYTES_PER_TILE + OFFLINE_SATELLITE_BYTES_PER_TILE);
+  const keys = offlineMapPackKeys(pack.manifest.id);
   return {
-    key: offlineTopoPackKey(pack.manifest.id),
+    key: keys.topo,
+    keys,
     bounds,
     minZoom: OFFLINE_TOPO_MIN_ZOOM,
     maxZoom: OFFLINE_TOPO_MAX_ZOOM,
+    tilesPerLayer,
     tileCount,
     estimatedBytes,
     estimatedMb: Math.max(1, Math.round(estimatedBytes / (1024 * 1024))),

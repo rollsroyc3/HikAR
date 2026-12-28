@@ -1,12 +1,15 @@
-export type MapMode = 'offline-topo' | 'usgs-topo' | 'satellite';
+export type MapMode = 'usgs-topo' | 'satellite';
+export type StoredMapMode = MapMode | 'offline-topo';
 
 export const MAP_MODES: Array<{ id: MapMode; label: string }> = [
-  { id: 'offline-topo', label: 'Offline' },
   { id: 'usgs-topo', label: 'Topo' },
   { id: 'satellite', label: 'Satellite' },
 ];
 
 export const MAP_BACKGROUND = '#1b2618';
+export const MAP_BASEMAP_LAYER_ID = 'basemap-raster';
+export const RELIEF_HILLSHADE_LAYER_ID = 'hillshade-fill';
+export const RELIEF_CONTOUR_LAYER_ID = 'contour-lines';
 
 export const USGS_TOPO_TILES =
   'https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}';
@@ -44,7 +47,14 @@ export interface MapStyleSpec {
 }
 
 export function isMapMode(value: unknown): value is MapMode {
-  return value === 'offline-topo' || value === 'usgs-topo' || value === 'satellite';
+  return value === 'usgs-topo' || value === 'satellite';
+}
+
+export function normalizeMapMode(value: unknown): MapMode {
+  if (value === 'satellite') {
+    return 'satellite';
+  }
+  return 'usgs-topo';
 }
 
 export function mapAttribution(mode: MapMode, packAttribution: string): string {
@@ -57,33 +67,34 @@ export function mapAttribution(mode: MapMode, packAttribution: string): string {
   return packAttribution;
 }
 
-export function showsOfflineTerrain(mode: MapMode): boolean {
-  return mode === 'offline-topo';
+export function showsBundledReliefUnderlay(_mode: MapMode): boolean {
+  return true;
 }
 
-export function buildMapStyle(mode: MapMode): MapStyleSpec {
+export function mapReliefUnderlayOrder(): string[] {
+  return [
+    'background',
+    RELIEF_HILLSHADE_LAYER_ID,
+    RELIEF_CONTOUR_LAYER_ID,
+    MAP_BASEMAP_LAYER_ID,
+  ];
+}
+
+export function buildMapStyle(mode: MapMode | StoredMapMode): MapStyleSpec {
+  const resolved = normalizeMapMode(mode);
   const background = {
     id: 'background',
     type: 'background' as const,
     paint: { 'background-color': MAP_BACKGROUND },
   };
 
-  if (mode === 'offline-topo') {
-    return {
-      version: 8,
-      name: 'HikAR offline topo',
-      sources: {},
-      layers: [background],
-    };
-  }
-
-  const tiles = mode === 'usgs-topo' ? USGS_TOPO_TILES : USGS_IMAGERY_TILES;
+  const tiles = resolved === 'usgs-topo' ? USGS_TOPO_TILES : USGS_IMAGERY_TILES;
   const attribution =
-    mode === 'usgs-topo' ? 'USGS National Map' : 'USGS National Map Imagery';
+    resolved === 'usgs-topo' ? 'USGS National Map' : 'USGS National Map Imagery';
 
   return {
     version: 8,
-    name: mode === 'usgs-topo' ? 'HikAR USGS topo' : 'HikAR satellite',
+    name: resolved === 'usgs-topo' ? 'HikAR USGS topo' : 'HikAR satellite',
     sources: {
       basemap: {
         type: 'raster',
@@ -96,10 +107,52 @@ export function buildMapStyle(mode: MapMode): MapStyleSpec {
     layers: [
       background,
       {
-        id: 'basemap-raster',
+        id: MAP_BASEMAP_LAYER_ID,
         type: 'raster',
         source: 'basemap',
         paint: { 'raster-opacity': 1 },
+      },
+    ],
+  };
+}
+
+export function buildOfflineCacheStyle(): MapStyleSpec {
+  return {
+    version: 8,
+    name: 'HikAR offline topo and satellite',
+    sources: {
+      topo: {
+        type: 'raster',
+        tiles: [USGS_TOPO_TILES],
+        tileSize: 256,
+        maxzoom: 16,
+        attribution: 'USGS National Map',
+      },
+      satellite: {
+        type: 'raster',
+        tiles: [USGS_IMAGERY_TILES],
+        tileSize: 256,
+        maxzoom: 16,
+        attribution: 'USGS National Map Imagery',
+      },
+    },
+    layers: [
+      {
+        id: 'background',
+        type: 'background',
+        paint: { 'background-color': MAP_BACKGROUND },
+      },
+      {
+        id: 'offline-topo-raster',
+        type: 'raster',
+        source: 'topo',
+        paint: { 'raster-opacity': 1 },
+      },
+      {
+        id: 'offline-satellite-raster',
+        type: 'raster',
+        source: 'satellite',
+        paint: { 'raster-opacity': 0 },
       },
     ],
   };

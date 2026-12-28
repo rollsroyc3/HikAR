@@ -1,8 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   buildMapStyle,
+  MAP_BASEMAP_LAYER_ID,
+  MAP_MODES,
   mapAttribution,
-  showsOfflineTerrain,
+  mapReliefUnderlayOrder,
+  normalizeMapMode,
+  RELIEF_CONTOUR_LAYER_ID,
+  RELIEF_HILLSHADE_LAYER_ID,
+  showsBundledReliefUnderlay,
   USGS_IMAGERY_TILES,
   USGS_TOPO_TILES,
 } from '../src/map/styles';
@@ -13,28 +19,38 @@ import {
 } from '../src/storage/settings';
 
 describe('map style builders', () => {
-  it('builds a dark offline style with no remote raster sources', () => {
-    const style = buildMapStyle('offline-topo');
-    expect(style.layers[0]).toMatchObject({
-      type: 'background',
-      paint: { 'background-color': '#1b2618' },
-    });
-    expect(Object.keys(style.sources)).toHaveLength(0);
-    expect(showsOfflineTerrain('offline-topo')).toBe(true);
-    expect(mapAttribution('offline-topo', 'Pack DEM')).toBe('Pack DEM');
+  it('offers only Topo and Satellite, defaulting stored offline-topo to Topo', () => {
+    expect(MAP_MODES.map((mode) => mode.id)).toEqual(['usgs-topo', 'satellite']);
+    expect(MAP_MODES.map((mode) => mode.label)).toEqual(['Topo', 'Satellite']);
+    expect(normalizeMapMode('offline-topo')).toBe('usgs-topo');
+    expect(normalizeMapMode('satellite')).toBe('satellite');
+    expect(normalizeMapMode('terrain-3d')).toBe('usgs-topo');
   });
 
   it('builds USGS topo and satellite raster styles over the dark fallback', () => {
     const topo = buildMapStyle('usgs-topo');
     const satellite = buildMapStyle('satellite');
+    const migrated = buildMapStyle('offline-topo');
 
     expect(topo.sources.basemap.tiles).toEqual([USGS_TOPO_TILES]);
     expect(topo.sources.basemap.maxzoom).toBe(16);
     expect(topo.layers[0].paint).toEqual({ 'background-color': '#1b2618' });
+    expect(topo.layers[1]).toMatchObject({ id: MAP_BASEMAP_LAYER_ID, type: 'raster' });
     expect(satellite.sources.basemap.tiles).toEqual([USGS_IMAGERY_TILES]);
-    expect(showsOfflineTerrain('usgs-topo')).toBe(false);
+    expect(migrated.sources.basemap.tiles).toEqual([USGS_TOPO_TILES]);
     expect(mapAttribution('usgs-topo', 'Pack DEM')).toContain('USGS National Map');
     expect(mapAttribution('satellite', 'Pack DEM')).toContain('Imagery');
+  });
+
+  it('keeps bundled relief under the active raster layer', () => {
+    expect(showsBundledReliefUnderlay('usgs-topo')).toBe(true);
+    expect(showsBundledReliefUnderlay('satellite')).toBe(true);
+    expect(mapReliefUnderlayOrder()).toEqual([
+      'background',
+      RELIEF_HILLSHADE_LAYER_ID,
+      RELIEF_CONTOUR_LAYER_ID,
+      MAP_BASEMAP_LAYER_ID,
+    ]);
   });
 });
 
@@ -43,18 +59,26 @@ describe('map mode settings persistence', () => {
     await AsyncStorage.clear();
   });
 
-  it('defaults to offline topo and restores a saved mode', async () => {
-    expect((await loadSettings()).mapMode).toBe('offline-topo');
+  it('defaults to Topo and restores a saved mode', async () => {
+    expect((await loadSettings()).mapMode).toBe('usgs-topo');
 
     await saveSettings({ ...DEFAULT_SETTINGS, mapMode: 'satellite' });
     expect((await loadSettings()).mapMode).toBe('satellite');
   });
 
-  it('falls back to offline topo when a stored mode is invalid', async () => {
+  it('migrates a stored offline-topo mode to Topo', async () => {
+    await AsyncStorage.setItem(
+      'hikar.settings.v1',
+      JSON.stringify({ ...DEFAULT_SETTINGS, mapMode: 'offline-topo' }),
+    );
+    expect((await loadSettings()).mapMode).toBe('usgs-topo');
+  });
+
+  it('falls back to Topo when a stored mode is invalid', async () => {
     await AsyncStorage.setItem(
       'hikar.settings.v1',
       JSON.stringify({ ...DEFAULT_SETTINGS, mapMode: 'terrain-3d' }),
     );
-    expect((await loadSettings()).mapMode).toBe('offline-topo');
+    expect((await loadSettings()).mapMode).toBe('usgs-topo');
   });
 });

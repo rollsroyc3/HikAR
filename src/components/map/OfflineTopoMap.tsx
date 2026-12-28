@@ -37,10 +37,12 @@ import { CategoryIcon } from '../icons/CategoryIcon';
 import { CarPin } from '../../storage/settings';
 import {
   buildMapStyle,
+  MAP_BASEMAP_LAYER_ID,
   MAP_MODES,
   mapAttribution,
   MapMode,
-  showsOfflineTerrain,
+  RELIEF_CONTOUR_LAYER_ID,
+  RELIEF_HILLSHADE_LAYER_ID,
 } from '../../map/styles';
 import { paddedOfflineBounds } from '../../map/offlineBounds';
 import { buildPackBoundsGeoJson } from '../../map/packBoundsGeoJson';
@@ -60,7 +62,6 @@ interface OfflineTopoMapProps {
   onClearSelection?: () => void;
   onDropCar: () => void;
   onClearCar: () => void;
-  offlineTopoReady?: boolean;
   offlineFabState?: OfflineMapFabState;
   onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
@@ -81,7 +82,6 @@ export function OfflineTopoMap({
   onClearSelection,
   onDropCar,
   onClearCar,
-  offlineTopoReady = false,
   offlineFabState,
   onOpenOfflineMap,
   showPackBounds = false,
@@ -102,12 +102,7 @@ export function OfflineTopoMap({
   ]);
   const [bearingDeg, setBearingDeg] = useState(0);
   const [focusedOnCar, setFocusedOnCar] = useState(false);
-  const renderCachedTopo =
-    offlineTopoReady && (mapMode === 'offline-topo' || mapMode === 'usgs-topo');
-  const mapStyle = useMemo(
-    () => buildMapStyle(renderCachedTopo ? 'usgs-topo' : mapMode),
-    [mapMode, renderCachedTopo],
-  );
+  const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
   const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
   const contours = useMemo(
     () => buildContours(pack.dem, pack.map.contourIntervalMeters),
@@ -150,7 +145,6 @@ export function OfflineTopoMap({
   }, [user, headingDeg]);
 
   const center = focus ?? user ?? pack.manifest.center;
-  const offlineTerrain = showsOfflineTerrain(mapMode) && !renderCachedTopo;
   const visiblePois = pois.filter((poi) => enabledCategories.has(poi.category));
 
   useEffect(() => {
@@ -215,6 +209,10 @@ export function OfflineTopoMap({
         style={styles.map}
         mapStyle={mapStyle}
         compass={false}
+        logo
+        attribution
+        logoPosition={hud.logoPosition}
+        attributionPosition={hud.attributionPosition}
         onPress={() => {
           if (Date.now() < ignoreMapPressUntil.current) {
             return;
@@ -246,24 +244,22 @@ export function OfflineTopoMap({
             zoom: pack.manifest.map.defaultZoom,
           }}
         />
-        {offlineTerrain && (
-          <>
-            <GeoJSONSource id="hillshade" data={hillshade}>
-              <Layer
-                id="hillshade-fill"
-                type="fill"
-                paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
-              />
-            </GeoJSONSource>
-            <GeoJSONSource id="contours" data={contours}>
-              <Layer
-                id="contour-lines"
-                type="line"
-                paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
-              />
-            </GeoJSONSource>
-          </>
-        )}
+        <GeoJSONSource id="hillshade" data={hillshade}>
+          <Layer
+            id={RELIEF_HILLSHADE_LAYER_ID}
+            type="fill"
+            beforeId={MAP_BASEMAP_LAYER_ID}
+            paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
+          />
+        </GeoJSONSource>
+        <GeoJSONSource id="contours" data={contours}>
+          <Layer
+            id={RELIEF_CONTOUR_LAYER_ID}
+            type="line"
+            beforeId={MAP_BASEMAP_LAYER_ID}
+            paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
+          />
+        </GeoJSONSource>
         {showPackBounds && (
           <>
             <GeoJSONSource id="offline-topo-buffer" data={offlineBufferGeoJson}>
@@ -409,7 +405,7 @@ export function OfflineTopoMap({
       </View>
 
       <Text style={[styles.attrib, { bottom: hud.attributionBottom }]}>
-        {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
+        {mapAttribution(mapMode, pack.map.attribution)}
       </Text>
     </View>
   );

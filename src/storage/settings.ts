@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ALL_CATEGORIES, PoiCategory, UnitsSystem } from '../types';
 import { defaultEnabledCategories } from '../ar/selectPois';
-import { isMapMode, MapMode } from '../map/styles';
+import { MapMode, normalizeMapMode } from '../map/styles';
 
 const SETTINGS_KEY = 'hikar.settings.v1';
 const ALIGN_KEY = 'hikar.alignOffset.v1';
@@ -36,7 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   enableDevPacks: false,
   packSelection: 'auto',
   hideBehindRidge: true,
-  mapMode: 'offline-topo',
+  mapMode: 'usgs-topo',
   hasCompletedOnboarding: false,
 };
 
@@ -72,7 +72,7 @@ export async function loadSettings(): Promise<AppSettings> {
       showSunMoonPath: Boolean(parsed.developerMode && parsed.showSunMoonPath),
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
       packSelection: parsed.packSelection ?? 'auto',
-      mapMode: isMapMode(parsed.mapMode) ? parsed.mapMode : DEFAULT_SETTINGS.mapMode,
+      mapMode: normalizeMapMode(parsed.mapMode ?? DEFAULT_SETTINGS.mapMode),
       // Installs that already saved settings before onboarding existed should
       // not be blocked; fresh installs have no saved blob and stay false.
       hasCompletedOnboarding:
