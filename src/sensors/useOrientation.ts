@@ -103,16 +103,27 @@ export function useOrientation({
         pitchRef.current = pitchFilter.current.filter(fused.pitchDeg, now);
 
         const trueHeading = magneticToTrue(headingRef.current, declinationDeg);
-        setOrientation({
-          magneticHeadingDeg: headingRef.current,
-          headingDeg: applyHeadingOffset(trueHeading, alignOffsetDeg),
-          pitchDeg: pitchRef.current,
-          accuracy: compassAccuracyFromSample({
-            x: mag.x,
-            y: mag.y,
-            z: mag.z,
-            sensorAccuracy: magAccuracyRef.current,
-          }),
+        const nextHeading = applyHeadingOffset(trueHeading, alignOffsetDeg);
+        const nextAccuracy = compassAccuracyFromSample({
+          x: mag.x,
+          y: mag.y,
+          z: mag.z,
+          sensorAccuracy: magAccuracyRef.current,
+        });
+        setOrientation((current) => {
+          if (
+            Math.abs(current.headingDeg - nextHeading) < 0.08 &&
+            Math.abs(current.pitchDeg - pitchRef.current) < 0.08 &&
+            current.accuracy === nextAccuracy
+          ) {
+            return current;
+          }
+          return {
+            magneticHeadingDeg: headingRef.current,
+            headingDeg: nextHeading,
+            pitchDeg: pitchRef.current,
+            accuracy: nextAccuracy,
+          };
         });
       });
     })();

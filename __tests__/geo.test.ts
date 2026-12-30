@@ -10,6 +10,7 @@ import {
   LABEL_GAP,
   LABEL_HEIGHT,
   LaidOutMarker,
+  layoutArOverlay,
   markerBox,
   suppressBlockedLeaders,
 } from '../src/ar/declutter';
@@ -719,6 +720,58 @@ describe('AR overlay merged clusters, chip spacing, and leaders', () => {
     const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
     expect(laidOut.find((marker) => marker.id === 'ridge-chip')?.x).toBe(36);
     expect(laidOut.find((marker) => marker.id === 'label-near-edge')?.x).toBe(70);
+  });
+
+  it('keeps an in-view badge from drawing over an occupied edge-pill slot while panning', () => {
+    const items = [
+      fakeProjected('raven-rock', -24, 300, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 1450,
+        poi: {
+          id: 'raven-rock',
+          name: 'Raven Rock',
+          category: 'overlook',
+          latitude: 37.8,
+          longitude: -83.6,
+          notability: 5,
+          note: '',
+        },
+      }),
+      fakeProjected('indian-staircase', 72, 300, {
+        poi: {
+          id: 'indian-staircase',
+          name: 'Indian Staircase',
+          category: 'arch',
+          latitude: 37.81,
+          longitude: -83.61,
+          notability: 5,
+          note: '',
+        },
+      }),
+      fakeProjected('center-badge', 200, 300, {
+        poi: {
+          id: 'center-badge',
+          name: 'Center Badge',
+          category: 'overlook',
+          latitude: 37.82,
+          longitude: -83.62,
+          notability: 4,
+          note: '',
+        },
+      }),
+    ];
+    const overlay = layoutArOverlay(items, { screenWidth: 390, screenHeight: 844 });
+    expect(overlay.edges.some((edge) => edge.item.poi.id === 'raven-rock')).toBe(true);
+    expect(overlay.markers.find((marker) => marker.id === 'center-badge')?.x).toBe(200);
+    for (const marker of overlay.markers) {
+      for (const edge of overlay.edges) {
+        expect(boxesIntersect(markerBox(marker), edgeIndicatorBox(edge))).toBe(false);
+      }
+    }
+    const staircase = overlay.markers.find((marker) => marker.id === 'indian-staircase');
+    const staircaseEdge = overlay.edges.find((edge) => edge.item.poi.id === 'indian-staircase');
+    expect(Boolean(staircase) || Boolean(staircaseEdge)).toBe(true);
   });
 
   it('merges adjacent +N overflow pills into one cluster', () => {

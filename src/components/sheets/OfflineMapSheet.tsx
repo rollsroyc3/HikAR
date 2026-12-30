@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
@@ -23,7 +23,7 @@ interface OfflineMapSheetProps {
   onDelete: () => void;
 }
 
-export function OfflineMapSheet({
+function OfflineMapSheetInner({
   visible,
   pack,
   record,
@@ -114,6 +114,8 @@ export function OfflineMapSheet({
     </View>
   );
 }
+
+export const OfflineMapSheet = memo(OfflineMapSheetInner);
 
 const styles = StyleSheet.create({
   overlay: {

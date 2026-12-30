@@ -1,4 +1,10 @@
 import { ProjectedPoi } from '../types';
+import {
+  EDGE_INDICATOR_HEIGHT,
+  edgeIndicatorBox,
+  LaidOutEdgeIndicator,
+  layoutEdgeIndicators,
+} from './edgeIndicators';
 
 export const LABEL_WIDTH = 168;
 export const LABEL_HEIGHT = 50;
@@ -328,6 +334,177 @@ export function declutterMarkers(
   );
   const finalMerged = mergeNearbyClusters(settled, screenWidth, screenHeight);
   return gateLeaderLines(suppressBlockedLeaders(finalMerged));
+}
+
+function markerHalfWidth(marker: LaidOutMarker): number {
+  if (marker.kind === 'dot') {
+    return DOT_HIT / 2;
+  }
+  if (marker.kind === 'cluster') {
+    return CLUSTER_PILL_HALF_WIDTH;
+  }
+  return LABEL_WIDTH / 2;
+}
+
+function markerHitsEdgeSlots(
+  marker: LaidOutMarker,
+  edges: LaidOutEdgeIndicator[],
+): LaidOutEdgeIndicator | undefined {
+  const box = markerBox(marker);
+  return edges.find((edge) =>
+    boxesOverlapWithGap(box, edgeIndicatorBox(edge), LABEL_GAP),
+  );
+}
+
+function nudgeMarkerClearOfEdge(
+  marker: LaidOutMarker,
+  edge: LaidOutEdgeIndicator,
+  screenWidth: number,
+  screenHeight: number,
+): LaidOutMarker {
+  const halfH = markerHalfHeight(marker);
+  const minY = halfH + 56;
+  const maxY = screenHeight - halfH - 8;
+  const aboveY = edge.y - LABEL_GAP - halfH;
+  const belowY = edge.y + EDGE_INDICATOR_HEIGHT + LABEL_GAP + halfH;
+  const canAbove = aboveY >= minY;
+  const canBelow = belowY <= maxY;
+  if (canAbove || canBelow) {
+    const nextY =
+      canAbove && canBelow
+        ? Math.abs(marker.y - aboveY) <= Math.abs(marker.y - belowY)
+          ? aboveY
+          : belowY
+        : canAbove
+          ? aboveY
+          : belowY;
+    const showLeader =
+      marker.kind === 'label'
+        ? marker.showLeader || Math.abs(nextY - marker.anchorY) > LEADER_DISPLACE_PX
+        : marker.showLeader;
+    return { ...marker, y: nextY, showLeader };
+  }
+
+  const halfW = markerHalfWidth(marker);
+  const box = edgeIndicatorBox(edge);
+  const nextX =
+    edge.side === 'left'
+      ? box.right + LABEL_GAP + halfW
+      : box.left - LABEL_GAP - halfW;
+  const clampedX = Math.min(
+    screenWidth - halfW - 4,
+    Math.max(halfW + 4, nextX),
+  );
+  return {
+    ...marker,
+    x: clampedX,
+    showLeader:
+      marker.kind === 'label'
+        ? marker.showLeader || Math.abs(clampedX - marker.anchorX) > LEADER_DISPLACE_PX
+        : marker.showLeader,
+  };
+}
+
+export function avoidOccupiedEdgeSlots(
+  markers: LaidOutMarker[],
+  edges: LaidOutEdgeIndicator[],
+  screenWidth: number,
+  screenHeight: number,
+): LaidOutMarker[] {
+  if (edges.length === 0 || markers.length === 0) {
+    return markers;
+  }
+  let next = markers.map((marker) => ({ ...marker }));
+  for (let pass = 0; pass < 6; pass++) {
+    let moved = false;
+    next = next.map((marker) => {
+      const hit = markerHitsEdgeSlots(marker, edges);
+      if (!hit) {
+        return marker;
+      }
+      moved = true;
+      return nudgeMarkerClearOfEdge(marker, hit, screenWidth, screenHeight);
+    });
+    next = resolveRemainingOverlaps(next, screenWidth, screenHeight);
+    if (!moved && next.every((marker) => !markerHitsEdgeSlots(marker, edges))) {
+      break;
+    }
+  }
+  return next;
+}
+
+function handoffSide(
+  marker: LaidOutMarker,
+  screenWidth: number,
+): 'left' | 'right' {
+  return marker.x < screenWidth / 2 ? 'left' : 'right';
+}
+
+function handoffItemsForMarker(
+  marker: LaidOutMarker,
+  screenWidth: number,
+): ProjectedPoi[] {
+  const side = handoffSide(marker, screenWidth);
+  if (marker.item) {
+    return [{ ...marker.item, onScreen: false, edgeSide: side }];
+  }
+  return (marker.clusterItems ?? []).map((item) => ({
+    ...item,
+    onScreen: false,
+    edgeSide: side,
+  }));
+}
+
+export interface ArOverlayLayout {
+  markers: LaidOutMarker[];
+  edges: LaidOutEdgeIndicator[];
+}
+
+export function layoutArOverlay(
+  items: ProjectedPoi[],
+  options: DeclutterOptions = {},
+): ArOverlayLayout {
+  const screenWidth = options.screenWidth ?? 390;
+  const screenHeight = options.screenHeight ?? 844;
+  let edges = layoutEdgeIndicators(items, screenWidth, screenHeight);
+  let markers = avoidOccupiedEdgeSlots(
+    declutterMarkers(items, options),
+    edges,
+    screenWidth,
+    screenHeight,
+  );
+
+  const blocked = markers.filter((marker) => markerHitsEdgeSlots(marker, edges));
+  if (blocked.length === 0) {
+    return { markers: gateLeaderLines(suppressBlockedLeaders(markers)), edges };
+  }
+
+  const blockedIds = new Set(blocked.map((marker) => marker.id));
+  markers = markers.filter((marker) => !blockedIds.has(marker.id));
+  const extras = blocked.flatMap((marker) =>
+    handoffItemsForMarker(marker, screenWidth),
+  );
+  edges = layoutEdgeIndicators([...items, ...extras], screenWidth, screenHeight);
+  markers = avoidOccupiedEdgeSlots(markers, edges, screenWidth, screenHeight);
+  const edgeIds = new Set(edges.map((edge) => edge.item.poi.id));
+  const unrestored = blocked.filter((marker) => {
+    if (marker.item) {
+      return !edgeIds.has(marker.item.poi.id);
+    }
+    return (marker.clusterItems ?? []).some((item) => !edgeIds.has(item.poi.id));
+  });
+  if (unrestored.length > 0) {
+    markers = avoidOccupiedEdgeSlots(
+      [...markers, ...unrestored],
+      edges,
+      screenWidth,
+      screenHeight,
+    ).filter((marker) => !markerHitsEdgeSlots(marker, edges));
+  }
+  return {
+    markers: gateLeaderLines(suppressBlockedLeaders(markers)),
+    edges,
+  };
 }
 
 function expandBox(box: MarkerBox, margin: number): MarkerBox {

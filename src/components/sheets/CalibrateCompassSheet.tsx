@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { memo, useEffect, useRef } from 'react';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +18,7 @@ interface CalibrateCompassSheetProps {
   onOpenAlign: () => void;
 }
 
-export function CalibrateCompassSheet({
+function CalibrateCompassSheetInner({
   visible,
   accuracy,
   onClose,
@@ -111,6 +111,8 @@ export function CalibrateCompassSheet({
     </View>
   );
 }
+
+export const CalibrateCompassSheet = memo(CalibrateCompassSheetInner);
 
 const styles = StyleSheet.create({
   overlay: {

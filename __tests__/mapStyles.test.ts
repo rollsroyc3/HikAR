@@ -38,6 +38,8 @@ describe('map style builders', () => {
     expect(topo.layers[1]).toMatchObject({ id: MAP_BASEMAP_LAYER_ID, type: 'raster' });
     expect(satellite.sources.basemap.tiles).toEqual([USGS_IMAGERY_TILES]);
     expect(migrated.sources.basemap.tiles).toEqual([USGS_TOPO_TILES]);
+    expect(buildMapStyle('usgs-topo')).toBe(topo);
+    expect(buildMapStyle('satellite')).toBe(satellite);
     expect(mapAttribution('usgs-topo', 'Pack DEM')).toContain('USGS National Map');
     expect(mapAttribution('satellite', 'Pack DEM')).toContain('Imagery');
   });

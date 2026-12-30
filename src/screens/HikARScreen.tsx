@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BackHandler,
   LayoutChangeEvent,
@@ -16,8 +16,7 @@ import { normalizeHeading } from '../geo/angles';
 import { verticalFovFromHorizontal } from '../geo/projection';
 import { nearbyList, projectNearbyPois } from '../ar/selectPois';
 import { buildPoiDetail, poiDetailFromProjected } from '../ar/poiDetail';
-import { declutterMarkers } from '../ar/declutter';
-import { layoutEdgeIndicators } from '../ar/edgeIndicators';
+import { layoutArOverlay } from '../ar/declutter';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
 import { useLocation } from '../sensors/useLocation';
 import { useOrientation } from '../sensors/useOrientation';
@@ -26,6 +25,7 @@ import {
   isCameraPreviewActive,
   isOrientationLive,
   pickLiveOrFrozen,
+  shouldRunArWork,
 } from '../sensors/cameraPause';
 import {
   AppSettings,
@@ -38,7 +38,7 @@ import {
   saveSettings,
   CarPin,
 } from '../storage/settings';
-import { PoiCategory, PointOfInterest, ProjectedPoi } from '../types';
+import { ParkPack, PoiCategory, PointOfInterest, ProjectedPoi } from '../types';
 import { CameraPreview } from '../components/camera/CameraPreview';
 import { CompassTape } from '../components/ar/CompassTape';
 import { MarkerLeader, PoiBadge } from '../components/ar/PoiBadge';
@@ -91,6 +91,7 @@ export function HikARScreen() {
   const [alignOffset, setAlignOffset] = useState(0);
   const [carPin, setCarPin] = useState<CarPin | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [mapMounted, setMapMounted] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
@@ -113,15 +114,24 @@ export function HikARScreen() {
     loadCarPin().then(setCarPin);
   }, []);
 
-  const persistSettings = (next: AppSettings) => {
+  const persistSettings = useCallback((next: AppSettings) => {
     setSettings(next);
     saveSettings(next).catch(() => undefined);
-  };
+  }, []);
 
   const liveReady = settingsReady && settings.hasCompletedOnboarding && !introOpen;
   const offlinePacks = useMemo(
     () => packManager.list(settings.developerMode && settings.enableDevPacks),
     [settings.developerMode, settings.enableDevPacks],
+  );
+  const availablePackOptions = useMemo(
+    () =>
+      offlinePacks.map((item) => ({
+        id: item.manifest.id,
+        name: item.manifest.name,
+        isDevPack: Boolean(item.manifest.isDevPack),
+      })),
+    [offlinePacks],
   );
   const offlineMaps = useOfflineMaps(offlinePacks);
   const { fix, loading } = useLocation({
@@ -149,6 +159,7 @@ export function HikARScreen() {
     mapOpen,
   };
   const cameraPaused = isCameraOverlayModalOpen(cameraOverlayState);
+  const arWorkActive = shouldRunArWork(cameraOverlayState);
   const orientation = useOrientation({
     declinationDeg: pack.manifest.magneticDeclinationDeg,
     alignOffsetDeg: alignOffset,
@@ -216,7 +227,7 @@ export function HikARScreen() {
   );
 
   const liveProjected = useMemo(() => {
-    if (!arFix) {
+    if (!arFix || !arWorkActive) {
       return [];
     }
     return projectNearbyPois({
@@ -242,9 +253,10 @@ export function HikARScreen() {
     settings.maxDistanceMeters,
     enabledCategories,
     settings.hideBehindRidge,
+    arWorkActive,
   ]);
   const frozenProjected = useRef(liveProjected);
-  if (!cameraPaused) {
+  if (arWorkActive) {
     frozenProjected.current = liveProjected;
   }
   const projected = pickLiveOrFrozen(
@@ -253,17 +265,20 @@ export function HikARScreen() {
     frozenProjected.current,
   );
 
-  const smoothed = useSmoothedMarkers(projected, cameraPaused);
+  const smoothed = useSmoothedMarkers(projected, !arWorkActive);
 
-  const laidOut = useMemo(
+  const overlayLayout = useMemo(
     () =>
-      declutterMarkers(smoothed, {
-        selectedId: selected?.poi.id ?? null,
-        hideBehindRidge: settings.hideBehindRidge,
-        screenWidth: size.width,
-        screenHeight: size.height,
-      }),
+      arWorkActive
+        ? layoutArOverlay(smoothed, {
+            selectedId: selected?.poi.id ?? null,
+            hideBehindRidge: settings.hideBehindRidge,
+            screenWidth: size.width,
+            screenHeight: size.height,
+          })
+        : { markers: [], edges: [] },
     [
+      arWorkActive,
       smoothed,
       selected?.poi.id,
       settings.hideBehindRidge,
@@ -271,6 +286,8 @@ export function HikARScreen() {
       size.height,
     ],
   );
+  const laidOut = overlayLayout.markers;
+  const edgeIndicators = overlayLayout.edges;
 
   const nearby = useMemo(() => {
     if (!arFix) {
@@ -289,38 +306,165 @@ export function HikARScreen() {
     setSize({ width, height });
   };
 
-  const openPoi = (item: ProjectedPoi) => {
+  const openPoi = useCallback((item: ProjectedPoi) => {
     setSelected(item);
     setClusterItems(null);
     setSettingsOpen(false);
-  };
+  }, []);
+  const openOfflineMap = useCallback(() => setOfflineMapOpen(true), []);
+  const closeOfflineMap = useCallback(() => setOfflineMapOpen(false), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const closeDetail = useCallback(() => {
+    if (mapOpen) {
+      setMapSelectedPoi(null);
+      return;
+    }
+    setSelected(null);
+  }, [mapOpen]);
+  const clearMapSelection = useCallback(() => setMapSelectedPoi(null), []);
+  const onSelectMapPoi = useCallback((poi: PointOfInterest) => {
+    setMapSelectedPoi(poi);
+    setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
+  }, []);
+  const onMapModeChange = useCallback(
+    (mapMode: AppSettings['mapMode']) => persistSettings({ ...settings, mapMode }),
+    [persistSettings, settings],
+  );
+  const onDropCar = useCallback(() => {
+    if (!fix) {
+      return;
+    }
+    const next = { latitude: fix.latitude, longitude: fix.longitude };
+    setCarPin(next);
+    saveCarPin(next).catch(() => undefined);
+  }, [fix]);
+  const onClearCar = useCallback(() => {
+    setCarPin(null);
+    saveCarPin(null).catch(() => undefined);
+  }, []);
+  const mapDetailItem = useMemo(
+    () =>
+      mapOpen && mapSelectedPoi
+        ? buildPoiDetail(mapSelectedPoi, fix, userElevation, pack.dem)
+        : null,
+    [mapOpen, mapSelectedPoi, fix, userElevation, pack.dem],
+  );
+  const cameraDetailItem = useMemo(
+    () => (selected ? poiDetailFromProjected(selected) : null),
+    [selected],
+  );
 
-  const openPoiFromList = (poi: PointOfInterest) => {
-    const existing = projected.find((item) => item.poi.id === poi.id);
-    if (existing) {
-      openPoi(existing);
-      return;
-    }
-    if (!arFix) {
-      return;
-    }
-    const rebuilt = projectNearbyPois({
-      user: arFix,
-      userElevationM: userElevation,
-      headingDeg: viewHeadingDeg,
-      pitchDeg: orientation.pitchDeg,
+  const openPoiFromList = useCallback(
+    (poi: PointOfInterest) => {
+      const existing = projected.find((item) => item.poi.id === poi.id);
+      if (existing) {
+        openPoi(existing);
+        return;
+      }
+      if (!arFix) {
+        return;
+      }
+      const rebuilt = projectNearbyPois({
+        user: arFix,
+        userElevationM: userElevation,
+        headingDeg: viewHeadingDeg,
+        pitchDeg: orientation.pitchDeg,
+        camera,
+        pois: [poi],
+        dem: pack.dem,
+        maxDistanceMeters: settings.maxDistanceMeters,
+        enabledCategories: new Set([poi.category]),
+        // Nearby can list behind-ridge landmarks even while In sight is on.
+        hideBehindRidge: false,
+      })[0];
+      if (rebuilt) {
+        openPoi(rebuilt);
+      }
+    },
+    [
+      projected,
+      openPoi,
+      arFix,
+      userElevation,
+      viewHeadingDeg,
+      orientation.pitchDeg,
       camera,
-      pois: [poi],
-      dem: pack.dem,
-      maxDistanceMeters: settings.maxDistanceMeters,
-      enabledCategories: new Set([poi.category]),
-      // Nearby can list behind-ridge landmarks even while In sight is on.
-      hideBehindRidge: false,
-    })[0];
-    if (rebuilt) {
-      openPoi(rebuilt);
+      pack.dem,
+      settings.maxDistanceMeters,
+    ],
+  );
+  const mapOpenRef = useRef(mapOpen);
+  mapOpenRef.current = mapOpen;
+  const openPoiFromListRef = useRef(openPoiFromList);
+  openPoiFromListRef.current = openPoiFromList;
+  const frozenMapHeadingRef = useRef(orientation.headingDeg);
+  if (mapOpen) {
+    frozenMapHeadingRef.current = orientation.headingDeg;
+  }
+  const onSelectNearbyPoi = useCallback((poi: PointOfInterest) => {
+    setSettingsOpen(false);
+    if (mapOpenRef.current) {
+      setMapSelectedPoi(poi);
+      setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
+      return;
     }
-  };
+    openPoiFromListRef.current(poi);
+  }, []);
+  const onDownloadTopo = useCallback((item: ParkPack) => {
+    offlineMaps.download(item).catch(() => undefined);
+  }, [offlineMaps.download]);
+  const offlineMapsRef = useRef(offlineMaps);
+  offlineMapsRef.current = offlineMaps;
+  const onRemoveTopo = useCallback((packId: string) => {
+    offlineMapsRef.current.remove(packId).catch(() => undefined);
+  }, []);
+  const onCancelTopo = useCallback((packId: string) => {
+    offlineMapsRef.current.cancel(packId).catch(() => undefined);
+  }, []);
+  const packRef = useRef(pack);
+  packRef.current = pack;
+  const onDownloadActivePack = useCallback(() => {
+    offlineMapsRef.current.download(packRef.current).catch(() => undefined);
+  }, []);
+  const onCancelActivePack = useCallback(() => {
+    offlineMapsRef.current.cancel(packRef.current.manifest.id).catch(() => undefined);
+  }, []);
+  const onDeleteActivePack = useCallback(() => {
+    offlineMapsRef.current.remove(packRef.current.manifest.id).catch(() => undefined);
+  }, []);
+  const onOpenAlign = useCallback(() => {
+    setSettingsOpen(false);
+    setAlignOpen(true);
+  }, []);
+  const onOpenIntro = useCallback(() => {
+    setSettingsOpen(false);
+    setIntroOpen(true);
+  }, []);
+  const closeCluster = useCallback(() => setClusterItems(null), []);
+  const closeCalibrate = useCallback(() => setCalibrateOpen(false), []);
+  const openAlignFromCalibrate = useCallback(() => {
+    setCalibrateOpen(false);
+    setAlignOpen(true);
+  }, []);
+  const onPrimaryDetailAction = useCallback(
+    (item: { poi: PointOfInterest }) => {
+      if (mapOpenRef.current) {
+        setMapOpen(false);
+        setMapSelectedPoi(null);
+        openPoiFromListRef.current(item.poi);
+        return;
+      }
+      setSelected(null);
+      setMapSelectedPoi(item.poi);
+      setMapFocus({
+        latitude: item.poi.latitude,
+        longitude: item.poi.longitude,
+      });
+      setMapMounted(true);
+      setMapOpen(true);
+    },
+    [],
+  );
 
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
@@ -440,8 +584,10 @@ export function HikARScreen() {
           onDragHeadingChange={setPreviewDragDeg}
         />
       )}
-      {!mapOpen && !previewActive && (
-        <CameraPreview active={isCameraPreviewActive(cameraOverlayState)} />
+      {!previewActive && (
+        <CameraPreview
+          active={!mapOpen && isCameraPreviewActive(cameraOverlayState)}
+        />
       )}
 
       {!mapOpen && (
@@ -463,7 +609,7 @@ export function HikARScreen() {
             )}
           </View>
 
-          {settings.developerMode && settings.showSunMoonPath && arFix && !cameraPaused && !showOutOfRangeCard && (
+          {settings.developerMode && settings.showSunMoonPath && arFix && arWorkActive && !showOutOfRangeCard && (
             <SkyPathOverlay
               latitude={arFix.latitude}
               longitude={arFix.longitude}
@@ -498,7 +644,7 @@ export function HikARScreen() {
             ) : null,
           )}
 
-          {!showOutOfRangeCard && layoutEdgeIndicators(smoothed, size.width, size.height).map((indicator) => (
+          {!showOutOfRangeCard && arWorkActive && edgeIndicators.map((indicator) => (
             <EdgeIndicator
               key={indicator.item.poi.id}
               indicator={indicator}
@@ -546,10 +692,12 @@ export function HikARScreen() {
               }}
               onExploreMap={() => {
                 setMapFocus(pack.manifest.center);
+                setMapMounted(true);
                 setMapOpen(true);
               }}
               onDownloadMaps={() => {
                 setMapFocus(pack.manifest.center);
+                setMapMounted(true);
                 setMapOpen(true);
                 setOfflineMapOpen(true);
               }}
@@ -558,11 +706,15 @@ export function HikARScreen() {
         </View>
       )}
 
-      {mapOpen && (
+      {(mapOpen || mapMounted) && (
+        <View
+          style={mapOpen ? styles.mapLayer : styles.mapLayerHidden}
+          pointerEvents={mapOpen ? 'auto' : 'none'}
+        >
         <OfflineTopoMap
           pack={pack}
           user={fix}
-          headingDeg={orientation.headingDeg}
+          headingDeg={mapOpen ? orientation.headingDeg : frozenMapHeadingRef.current}
           pois={pack.pois}
           enabledCategories={enabledCategories}
           carPin={carPin}
@@ -573,29 +725,17 @@ export function HikARScreen() {
             (settings.developerMode && settings.showPackBounds) || offlineMapOpen
           }
           offlineFabState={offlineMapFabState(offlineMaps.records[pack.manifest.id])}
-          onOpenOfflineMap={() => setOfflineMapOpen(true)}
-          onMapModeChange={(mapMode) => persistSettings({ ...settings, mapMode })}
-          onSelectPoi={(poi) => {
-            setMapSelectedPoi(poi);
-            setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
-          }}
-          onClearSelection={() => setMapSelectedPoi(null)}
-          onDropCar={() => {
-            if (!fix) {
-              return;
-            }
-            const next = { latitude: fix.latitude, longitude: fix.longitude };
-            setCarPin(next);
-            saveCarPin(next).catch(() => undefined);
-          }}
-          onClearCar={() => {
-            setCarPin(null);
-            saveCarPin(null).catch(() => undefined);
-          }}
+          onOpenOfflineMap={openOfflineMap}
+          onMapModeChange={onMapModeChange}
+          onSelectPoi={onSelectMapPoi}
+          onClearSelection={clearMapSelection}
+          onDropCar={onDropCar}
+          onClearCar={onClearCar}
         />
+        </View>
       )}
 
-      {!cameraPaused &&
+      {        arWorkActive &&
         !alignOpen &&
         !calibrateOpen &&
         settings.developerMode &&
@@ -674,6 +814,7 @@ export function HikARScreen() {
                 return;
               }
               setMapFocus(null);
+              setMapMounted(true);
               setMapOpen(true);
             }}
           >
@@ -685,44 +826,16 @@ export function HikARScreen() {
       <ClusterSheet
         items={clusterItems}
         units={settings.units}
-        onClose={() => setClusterItems(null)}
+        onClose={closeCluster}
         onSelect={openPoi}
       />
 
       <PoiDetailSheet
-        item={
-          mapOpen
-            ? mapSelectedPoi
-              ? buildPoiDetail(mapSelectedPoi, fix, userElevation, pack.dem)
-              : null
-            : selected
-              ? poiDetailFromProjected(selected)
-              : null
-        }
+        item={mapOpen ? mapDetailItem : cameraDetailItem}
         units={settings.units}
         primaryActionLabel={mapOpen ? 'View in AR' : 'Show on Map'}
-        onClose={() => {
-          if (mapOpen) {
-            setMapSelectedPoi(null);
-            return;
-          }
-          setSelected(null);
-        }}
-        onPrimaryAction={(item) => {
-          if (mapOpen) {
-            setMapOpen(false);
-            setMapSelectedPoi(null);
-            openPoiFromList(item.poi);
-            return;
-          }
-          setSelected(null);
-          setMapSelectedPoi(item.poi);
-          setMapFocus({
-            latitude: item.poi.latitude,
-            longitude: item.poi.longitude,
-          });
-          setMapOpen(true);
-        }}
+        onClose={closeDetail}
+        onPrimaryAction={onPrimaryDetailAction}
       />
 
       <FilterSettingsSheet
@@ -737,67 +850,34 @@ export function HikARScreen() {
         packName={pack.manifest.name}
         packVersion={pack.manifest.version}
         activePackId={pack.manifest.id}
-        availablePacks={offlinePacks.map((item) => ({
-          id: item.manifest.id,
-          name: item.manifest.name,
-          isDevPack: Boolean(item.manifest.isDevPack),
-        }))}
+        availablePacks={availablePackOptions}
         offlinePacks={offlinePacks}
         offlineRecords={offlineMaps.records}
-        onDownloadTopo={(item) => {
-          offlineMaps.download(item).catch(() => undefined);
-        }}
-        onRemoveTopo={(packId) => {
-          offlineMaps.remove(packId).catch(() => undefined);
-        }}
-        onCancelTopo={(packId) => {
-          offlineMaps.cancel(packId).catch(() => undefined);
-        }}
+        onDownloadTopo={onDownloadTopo}
+        onRemoveTopo={onRemoveTopo}
+        onCancelTopo={onCancelTopo}
         onChange={persistSettings}
-        onClose={() => setSettingsOpen(false)}
-        onSelectPoi={(poi) => {
-          setSettingsOpen(false);
-          if (mapOpen) {
-            setMapSelectedPoi(poi);
-            setMapFocus({ latitude: poi.latitude, longitude: poi.longitude });
-            return;
-          }
-          openPoiFromList(poi);
-        }}
-        onOpenAlign={() => {
-          setSettingsOpen(false);
-          setAlignOpen(true);
-        }}
-        onOpenIntro={() => {
-          setSettingsOpen(false);
-          setIntroOpen(true);
-        }}
+        onClose={closeSettings}
+        onSelectPoi={onSelectNearbyPoi}
+        onOpenAlign={onOpenAlign}
+        onOpenIntro={onOpenIntro}
       />
 
       <OfflineMapSheet
         visible={offlineMapOpen && mapOpen}
         pack={pack}
         record={offlineMaps.records[pack.manifest.id]}
-        onClose={() => setOfflineMapOpen(false)}
-        onDownload={() => {
-          offlineMaps.download(pack).catch(() => undefined);
-        }}
-        onCancel={() => {
-          offlineMaps.cancel(pack.manifest.id).catch(() => undefined);
-        }}
-        onDelete={() => {
-          offlineMaps.remove(pack.manifest.id).catch(() => undefined);
-        }}
+        onClose={closeOfflineMap}
+        onDownload={onDownloadActivePack}
+        onCancel={onCancelActivePack}
+        onDelete={onDeleteActivePack}
       />
 
       <CalibrateCompassSheet
         visible={calibrateOpen}
         accuracy={orientation.accuracy}
-        onClose={() => setCalibrateOpen(false)}
-        onOpenAlign={() => {
-          setCalibrateOpen(false);
-          setAlignOpen(true);
-        }}
+        onClose={closeCalibrate}
+        onOpenAlign={openAlignFromCalibrate}
       />
 
       {alignOpen && arFix && (
@@ -825,6 +905,13 @@ const styles = StyleSheet.create({
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
+  },
+  mapLayer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  mapLayerHidden: {
+    ...StyleSheet.absoluteFillObject,
+    opacity: 0,
   },
   topChrome: {
     alignItems: 'center',

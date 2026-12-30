@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { memo, useRef } from 'react';
 import {
   Animated,
   Pressable,
@@ -31,7 +31,7 @@ interface PoiDetailSheetProps {
   onPrimaryAction: (item: PoiDetailModel) => void;
 }
 
-export function PoiDetailSheet({
+function PoiDetailSheetInner({
   item,
   units,
   primaryActionLabel,
@@ -149,6 +149,8 @@ export function PoiDetailSheet({
     </View>
   );
 }
+
+export const PoiDetailSheet = memo(PoiDetailSheetInner);
 
 function Stat({
   label,

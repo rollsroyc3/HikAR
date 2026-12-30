@@ -3,6 +3,7 @@ import {
   isCameraPreviewActive,
   isOrientationLive,
   pickLiveOrFrozen,
+  shouldRunArWork,
 } from '../src/sensors/cameraPause';
 import { OneEuroFilter } from '../src/geo/oneEuro';
 
@@ -63,6 +64,10 @@ describe('camera overlay pause state', () => {
 
     const mapDetail = { ...map, detailOpen: true };
     expect(isOrientationLive(mapDetail)).toBe(true);
+    expect(shouldRunArWork(map)).toBe(false);
+    expect(shouldRunArWork(liveCamera)).toBe(true);
+    expect(shouldRunArWork({ ...liveCamera, settingsOpen: true })).toBe(false);
+    expect(shouldRunArWork({ ...liveCamera, calibrateOpen: true })).toBe(false);
   });
 
   it('holds the frozen overlay snapshot while paused and returns live values after resume', () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -93,7 +93,7 @@ type DrawerTab = 'filters' | 'nearby' | 'settings';
 
 const DISTANCE_PRESETS = [1609, 4828, 12875, 24140];
 
-export function FilterSettingsSheet({
+function FilterSettingsSheetInner({
   visible,
   settings,
   nearby,
@@ -157,18 +157,48 @@ export function FilterSettingsSheet({
     };
   }, []);
 
-  const enabled = new Set(settings.enabledCategories);
-  const counts = countLandmarks({
-    pois,
-    user,
-    userElevationM,
-    dem,
-    maxDistanceMeters: settings.maxDistanceMeters,
-    enabledCategories: enabled,
-    hideBehindRidge: settings.hideBehindRidge,
-  });
+  const enabled = useMemo(
+    () => new Set(settings.enabledCategories),
+    [settings.enabledCategories],
+  );
+  const sheetActive = visible || sheet.mounted;
+  const counts = useMemo(
+    () =>
+      sheetActive
+        ? countLandmarks({
+            pois,
+            user,
+            userElevationM,
+            dem,
+            maxDistanceMeters: settings.maxDistanceMeters,
+            enabledCategories: enabled,
+            hideBehindRidge: settings.hideBehindRidge,
+          })
+        : countLandmarks({
+            pois: [],
+            user,
+            userElevationM,
+            dem,
+            maxDistanceMeters: settings.maxDistanceMeters,
+            enabledCategories: enabled,
+            hideBehindRidge: settings.hideBehindRidge,
+          }),
+    [
+      sheetActive,
+      pois,
+      user,
+      userElevationM,
+      dem,
+      settings.maxDistanceMeters,
+      enabled,
+      settings.hideBehindRidge,
+    ],
+  );
 
   const nearbyRows = useMemo(() => {
+    if (!sheetActive) {
+      return [];
+    }
     return nearby.map((poi) => {
       const elevationMeters = resolveElevation(
         dem,
@@ -185,12 +215,11 @@ export function FilterSettingsSheet({
         behindRidge,
       };
     });
-  }, [nearby, dem, user, userElevationM]);
+  }, [sheetActive, nearby, dem, user, userElevationM]);
 
-  const nearbyModel = buildNearbyListModel(
-    nearbyRows,
-    query,
-    settings.hideBehindRidge,
+  const nearbyModel = useMemo(
+    () => buildNearbyListModel(nearbyRows, query, settings.hideBehindRidge),
+    [nearbyRows, query, settings.hideBehindRidge],
   );
   const drawerHeight = filterDrawerHeight({
     windowHeight: windowSize.height,
@@ -277,7 +306,10 @@ export function FilterSettingsSheet({
           </View>
         </View>
 
-        {tab === 'filters' && (
+        <View
+          style={[styles.tabPane, tab !== 'filters' && styles.tabPaneHidden]}
+          pointerEvents={tab === 'filters' ? 'auto' : 'none'}
+        >
           <ScrollView
             style={styles.tabBody}
             contentContainerStyle={styles.content}
@@ -403,9 +435,12 @@ export function FilterSettingsSheet({
               })}
             </View>
           </ScrollView>
-        )}
+        </View>
 
-        {tab === 'nearby' && (
+        <View
+          style={[styles.tabPane, tab !== 'nearby' && styles.tabPaneHidden]}
+          pointerEvents={tab === 'nearby' ? 'auto' : 'none'}
+        >
           <View style={styles.nearbyPane}>
             <View style={styles.searchWrap}>
               <TextInput
@@ -485,9 +520,12 @@ export function FilterSettingsSheet({
               )}
             </ScrollView>
           </View>
-        )}
+        </View>
 
-        {tab === 'settings' && (
+        <View
+          style={[styles.tabPane, tab !== 'settings' && styles.tabPaneHidden]}
+          pointerEvents={tab === 'settings' ? 'auto' : 'none'}
+        >
           <ScrollView
             style={styles.tabBody}
             contentContainerStyle={styles.content}
@@ -734,13 +772,15 @@ export function FilterSettingsSheet({
 
             <Text style={styles.originFooter}>Born in the Red River Gorge · 2024</Text>
           </ScrollView>
-        )}
+        </View>
       </Animated.View>
     </View>
   );
 }
 
-function NearbyRow({
+export const FilterSettingsSheet = memo(FilterSettingsSheetInner);
+
+const NearbyRow = memo(function NearbyRow({
   poi,
   units,
   muted = false,
@@ -776,7 +816,7 @@ function NearbyRow({
       {poi.behindRidge && <Text style={styles.behindTag}>Behind ridge</Text>}
     </Pressable>
   );
-}
+});
 
 const styles = StyleSheet.create({
   overlay: {
@@ -798,6 +838,12 @@ const styles = StyleSheet.create({
   },
   tabBody: {
     flex: 1,
+  },
+  tabPane: {
+    flex: 1,
+  },
+  tabPaneHidden: {
+    display: 'none',
   },
   handle: {
     alignSelf: 'center',

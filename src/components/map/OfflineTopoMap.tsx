@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   clearedMapCameraPadding,
@@ -31,8 +31,13 @@ import {
   PoiCategory,
   PointOfInterest,
 } from '../../types';
-import { buildContours, buildHillshadePolygons } from '../../geo/contours';
 import { destinationPoint } from '../../geo/haversine';
+import {
+  cachedContours,
+  cachedHillshade,
+  cachedOfflineBuffer,
+  cachedPackBounds,
+} from '../../map/terrainCache';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CarPin } from '../../storage/settings';
 import {
@@ -44,8 +49,6 @@ import {
   RELIEF_CONTOUR_LAYER_ID,
   RELIEF_HILLSHADE_LAYER_ID,
 } from '../../map/styles';
-import { paddedOfflineBounds } from '../../map/offlineBounds';
-import { buildPackBoundsGeoJson } from '../../map/packBoundsGeoJson';
 
 interface OfflineTopoMapProps {
   pack: ParkPack;
@@ -67,7 +70,7 @@ interface OfflineTopoMapProps {
   showPackBounds?: boolean;
 }
 
-export function OfflineTopoMap({
+function OfflineTopoMapInner({
   pack,
   user,
   headingDeg,
@@ -103,19 +106,10 @@ export function OfflineTopoMap({
   const [bearingDeg, setBearingDeg] = useState(0);
   const [focusedOnCar, setFocusedOnCar] = useState(false);
   const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
-  const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
-  const contours = useMemo(
-    () => buildContours(pack.dem, pack.map.contourIntervalMeters),
-    [pack.dem, pack.map.contourIntervalMeters],
-  );
-  const packBoundsGeoJson = useMemo(
-    () => buildPackBoundsGeoJson(pack.manifest.boundingBox),
-    [pack.manifest.boundingBox],
-  );
-  const offlineBufferGeoJson = useMemo(
-    () => buildPackBoundsGeoJson(paddedOfflineBounds(pack)),
-    [pack],
-  );
+  const hillshade = useMemo(() => cachedHillshade(pack), [pack]);
+  const contours = useMemo(() => cachedContours(pack), [pack]);
+  const packBoundsGeoJson = useMemo(() => cachedPackBounds(pack), [pack]);
+  const offlineBufferGeoJson = useMemo(() => cachedOfflineBuffer(pack), [pack]);
   const viewCone = useMemo(() => {
     if (!user) {
       return null;
@@ -145,7 +139,10 @@ export function OfflineTopoMap({
   }, [user, headingDeg]);
 
   const center = focus ?? user ?? pack.manifest.center;
-  const visiblePois = pois.filter((poi) => enabledCategories.has(poi.category));
+  const visiblePois = useMemo(
+    () => pois.filter((poi) => enabledCategories.has(poi.category)),
+    [pois, enabledCategories],
+  );
 
   useEffect(() => {
     if (!selectedPoi) {
@@ -410,6 +407,8 @@ export function OfflineTopoMap({
     </View>
   );
 }
+
+export const OfflineTopoMap = memo(OfflineTopoMapInner);
 
 const styles = StyleSheet.create({
   container: {

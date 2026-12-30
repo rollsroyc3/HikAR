@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { memo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { Camera, useCameraPermission } from 'react-native-vision-camera';
 
@@ -6,7 +6,7 @@ interface CameraPreviewProps {
   active: boolean;
 }
 
-export function CameraPreview({ active }: CameraPreviewProps) {
+function CameraPreviewInner({ active }: CameraPreviewProps) {
   const { hasPermission } = useCameraPermission();
 
   if (!hasPermission) {
@@ -29,6 +29,8 @@ export function CameraPreview({ active }: CameraPreviewProps) {
     />
   );
 }
+
+export const CameraPreview = memo(CameraPreviewInner);
 
 const styles = StyleSheet.create({
   fallback: {

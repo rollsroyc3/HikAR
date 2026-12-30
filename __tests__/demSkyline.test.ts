@@ -15,6 +15,7 @@ import { bearingDegrees, distanceMeters } from '../src/geo/haversine';
 import { pitchDegrees } from '../src/geo/pitch';
 import { projectToScreen } from '../src/geo/projection';
 import { resolveElevation, usesRidgeElevation } from '../src/geo/dem';
+import { PREVIEW_SKYLINE_PALETTE } from '../src/components/ar/SyntheticTerrainBackdrop';
 
 const rrg = packManager.get('red-river-gorge');
 const camera = {
@@ -95,5 +96,32 @@ describe('DEM skyline precompute', () => {
     expect(center.y).toBeCloseTo(expected.y, 5);
     expect(horizonLineY(heading, cameraPitch, camera)).toBeCloseTo(camera.height / 2, 5);
     expect(distance).toBeGreaterThan(150);
+  });
+
+  it('uses a lighter daylight palette with distinct fills for all five ridge bands', () => {
+    expect(PREVIEW_SKYLINE_PALETTE.skyZenith).toBe('#284660');
+    expect(PREVIEW_SKYLINE_PALETTE.skyMid).toBe('#547b91');
+    expect(PREVIEW_SKYLINE_PALETTE.skyHaze).toBe('#a9b9ae');
+    expect(PREVIEW_SKYLINE_PALETTE.skyHorizon).toBe('#d8c6a3');
+    expect(PREVIEW_SKYLINE_PALETTE.bands.far).toEqual({
+      fill: '#5d7b77',
+      stroke: 'rgba(255, 244, 214, 0.45)',
+    });
+    expect(PREVIEW_SKYLINE_PALETTE.bands['mid-far']).toEqual({
+      fill: '#46665b',
+      stroke: 'rgba(240, 212, 150, 0.38)',
+    });
+    expect(PREVIEW_SKYLINE_PALETTE.bands.mid).toEqual({
+      fill: '#335043',
+      stroke: 'rgba(240, 180, 41, 0.30)',
+    });
+    expect(PREVIEW_SKYLINE_PALETTE.bands['mid-near']).toEqual({
+      fill: '#223a2e',
+      stroke: 'rgba(240, 180, 41, 0.24)',
+    });
+    expect(PREVIEW_SKYLINE_PALETTE.bands.near).toEqual({
+      fill: '#15261d',
+      stroke: 'rgba(240, 180, 41, 0.35)',
+    });
   });
 });

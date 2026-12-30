@@ -80,8 +80,20 @@ export function mapReliefUnderlayOrder(): string[] {
   ];
 }
 
+const mapStyleCache = new Map<string, MapStyleSpec>();
+
 export function buildMapStyle(mode: MapMode | StoredMapMode): MapStyleSpec {
   const resolved = normalizeMapMode(mode);
+  const cached = mapStyleCache.get(resolved);
+  if (cached) {
+    return cached;
+  }
+  const built = buildMapStyleUncached(resolved);
+  mapStyleCache.set(resolved, built);
+  return built;
+}
+
+function buildMapStyleUncached(resolved: MapMode): MapStyleSpec {
   const background = {
     id: 'background',
     type: 'background' as const,

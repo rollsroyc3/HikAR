@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { memo, useRef } from 'react';
 import {
   Animated,
   Pressable,
@@ -24,7 +24,7 @@ interface ClusterSheetProps {
   onSelect: (item: ProjectedPoi) => void;
 }
 
-export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetProps) {
+function ClusterSheetInner({ items, units, onClose, onSelect }: ClusterSheetProps) {
   const insets = useSafeAreaInsets();
   const lastItems = useRef<ProjectedPoi[] | null>(items);
   if (items && items.length > 0) {
@@ -107,6 +107,8 @@ export function ClusterSheet({ items, units, onClose, onSelect }: ClusterSheetPr
     </View>
   );
 }
+
+export const ClusterSheet = memo(ClusterSheetInner);
 
 const styles = StyleSheet.create({
   backdrop: {

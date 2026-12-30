@@ -29,8 +29,22 @@ export function isCameraPreviewActive(state: CameraOverlayState): boolean {
 }
 
 export function isOrientationLive(state: CameraOverlayState): boolean {
+  if (state.calibrateOpen) {
+    return true;
+  }
   if (state.mapOpen) {
     return true;
+  }
+  return !isCameraOverlayModalOpen(state);
+}
+
+/** AR projection, declutter, and sun/moon work only while the camera overlay is visible. */
+export function shouldRunArWork(state: CameraOverlayState): boolean {
+  if (state.mapOpen) {
+    return false;
+  }
+  if (state.alignOpen || state.calibrateOpen) {
+    return false;
   }
   return !isCameraOverlayModalOpen(state);
 }
