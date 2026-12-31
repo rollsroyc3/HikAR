@@ -64,6 +64,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     GeoJSONSource: Passthrough,
     RasterSource: Passthrough,
     Layer: Passthrough,
+    Images: Passthrough,
     OfflineManager: {
       getPacks: jest.fn(async () => []),
       getPack: jest.fn(),

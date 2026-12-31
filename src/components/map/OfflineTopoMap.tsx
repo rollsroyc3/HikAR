@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   clearedMapCameraPadding,
@@ -31,19 +31,16 @@ import {
   PoiCategory,
   PointOfInterest,
 } from '../../types';
-import { destinationPoint } from '../../geo/haversine';
 import {
   cachedContours,
   cachedHillshade,
   cachedOfflineBuffer,
   cachedPackBounds,
 } from '../../map/terrainCache';
-import { CategoryIcon } from '../icons/CategoryIcon';
-import {
-  getOrientationSnapshot,
-  subscribeOrientation,
-} from '../../sensors/orientationStore';
 import { CarPin } from '../../storage/settings';
+import { MapHeadingCone } from './MapHeadingCone';
+import { MapPoiLayer } from './MapPoiLayer';
+import { mapRenderStats, noteMapRender } from '../../perf/mapRenderStats';
 import {
   buildMapStyle,
   MAP_BASEMAP_LAYER_ID,
@@ -73,16 +70,7 @@ interface OfflineTopoMapProps {
   offlineFabState?: OfflineMapFabState;
   onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
-}
-
-const subscribeNoop = () => () => undefined;
-
-function useMapHeading(live: boolean, fallback: number): number {
-  return useSyncExternalStore(
-    live ? subscribeOrientation : subscribeNoop,
-    live ? () => getOrientationSnapshot().headingDeg : () => fallback,
-    live ? () => getOrientationSnapshot().headingDeg : () => fallback,
-  );
+  maxDistanceMeters?: number | null;
 }
 
 function OfflineTopoMapInner({
@@ -104,8 +92,9 @@ function OfflineTopoMapInner({
   offlineFabState,
   onOpenOfflineMap,
   showPackBounds = false,
+  maxDistanceMeters = null,
 }: OfflineTopoMapProps) {
-  const resolvedHeadingDeg = useMapHeading(headingLive, headingDeg);
+  noteMapRender('offlineTopoMap');
   const insets = useSafeAreaInsets();
   const { height: viewportHeight } = useWindowDimensions();
   const hud = mapHudLayout(insets);
@@ -127,39 +116,7 @@ function OfflineTopoMapInner({
   const contours = useMemo(() => cachedContours(pack), [pack]);
   const packBoundsGeoJson = useMemo(() => cachedPackBounds(pack), [pack]);
   const offlineBufferGeoJson = useMemo(() => cachedOfflineBuffer(pack), [pack]);
-  const viewCone = useMemo(() => {
-    if (!user) {
-      return null;
-    }
-    const left = destinationPoint(user, 900, resolvedHeadingDeg - 28);
-    const right = destinationPoint(user, 900, resolvedHeadingDeg + 28);
-    return {
-      type: 'FeatureCollection' as const,
-      features: [
-        {
-          type: 'Feature' as const,
-          properties: {},
-          geometry: {
-            type: 'Polygon' as const,
-            coordinates: [
-              [
-                [user.longitude, user.latitude],
-                [left.longitude, left.latitude],
-                [right.longitude, right.latitude],
-                [user.longitude, user.latitude],
-              ],
-            ],
-          },
-        },
-      ],
-    };
-  }, [user, resolvedHeadingDeg]);
-
   const center = focus ?? user ?? pack.manifest.center;
-  const visiblePois = useMemo(
-    () => pois.filter((poi) => enabledCategories.has(poi.category)),
-    [pois, enabledCategories],
-  );
 
   useEffect(() => {
     if (!selectedPoi) {
@@ -187,6 +144,21 @@ function OfflineTopoMapInner({
       setFocusedOnCar(false);
     }
   }, [carPin]);
+
+  useEffect(() => {
+    if (typeof __DEV__ === 'undefined' || !__DEV__) {
+      return;
+    }
+    const timer = setInterval(() => {
+      console.log(
+        `[HikAR] map renders/s map=${mapRenderStats.offlineTopoMap} pois=${mapRenderStats.mapPoiLayer} cone=${mapRenderStats.mapHeadingCone}`,
+      );
+      mapRenderStats.offlineTopoMap = 0;
+      mapRenderStats.mapPoiLayer = 0;
+      mapRenderStats.mapHeadingCone = 0;
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const moveCamera = (
     center: [number, number],
@@ -300,37 +272,18 @@ function OfflineTopoMapInner({
             </GeoJSONSource>
           </>
         )}
-        {viewCone && (
-          <GeoJSONSource id="view-cone" data={viewCone}>
-            <Layer
-              id="view-cone-fill"
-              type="fill"
-              paint={{ 'fill-color': '#F0B429', 'fill-opacity': 0.22 }}
-            />
-          </GeoJSONSource>
-        )}
-        {visiblePois.map((poi) => {
-          const selected = selectedPoi?.id === poi.id;
-          return (
-            <Marker
-              key={poi.id}
-              id={poi.id}
-              lngLat={[poi.longitude, poi.latitude]}
-              anchor="center"
-              onPress={() => {
-                ignoreMapPressUntil.current = Date.now() + 350;
-                onSelectPoi(poi);
-              }}
-            >
-              <View style={styles.markerWrap}>
-                <View style={[styles.pin, selected && styles.pinSelected]}>
-                  {selected && <View style={styles.pinHalo} />}
-                  <CategoryIcon category={poi.category} size={selected ? 18 : 14} />
-                </View>
-              </View>
-            </Marker>
-          );
-        })}
+        <MapHeadingCone user={user} live={headingLive} fallbackHeadingDeg={headingDeg} />
+        <MapPoiLayer
+          pois={pois}
+          enabledCategories={enabledCategories}
+          selectedPoiId={selectedPoi?.id ?? null}
+          user={user}
+          maxDistanceMeters={maxDistanceMeters}
+          onSelectPoi={(poi) => {
+            ignoreMapPressUntil.current = Date.now() + 350;
+            onSelectPoi(poi);
+          }}
+        />
         {user && (
           <Marker id="user" lngLat={[user.longitude, user.latitude]}>
             <View style={styles.userDot} />
