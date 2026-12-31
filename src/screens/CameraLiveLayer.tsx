@@ -36,6 +36,8 @@ import { PreviewPill } from '../components/ar/PreviewPill';
 import { PreviewSpot } from '../ar/previewSpots';
 import { DemSkyline } from '../ar/demSkyline';
 import { OutOfRangeCard } from '../components/ar/OutOfRangeCard';
+import { publishOverlayLayout } from '../diagnostics/overlayProbe';
+import { logFieldEvent } from '../diagnostics/fieldLog';
 
 interface CameraLiveLayerProps {
   pack: ParkPack;
@@ -191,6 +193,9 @@ function CameraLiveLayerInner({
     previousEdgeSides.current = nextSides;
   }
   const easedLayout = useEasedOverlay(sticky.markers, laidOut.edges);
+  if (arWorkActive) {
+    publishOverlayLayout(sticky.markers, laidOut.edges, logFieldEvent);
+  }
 
   return (
     <>

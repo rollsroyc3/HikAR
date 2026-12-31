@@ -13,6 +13,7 @@ export interface AppSettings {
   maxDistanceMeters: number;
   enabledCategories: PoiCategory[];
   developerMode: boolean;
+  fieldLogs: boolean;
   mockLocation: boolean;
   showDebug: boolean;
   showPackBounds: boolean;
@@ -28,7 +29,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   units: 'imperial',
   maxDistanceMeters: 12875,
   enabledCategories: Array.from(defaultEnabledCategories(false)),
-  developerMode: false,
+  developerMode: true,
+  fieldLogs: true,
   mockLocation: false,
   showDebug: false,
   showPackBounds: false,
@@ -66,6 +68,7 @@ export async function loadSettings(): Promise<AppSettings> {
         }
         return enabled;
       })(),
+      fieldLogs: parsed.fieldLogs ?? true,
       mockLocation: Boolean(parsed.developerMode && parsed.mockLocation),
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
       showPackBounds: Boolean(parsed.developerMode && parsed.showPackBounds),

@@ -19,7 +19,7 @@ class MainApplication : Application(), ReactApplication {
       ReactNativeHostWrapper(this, object : DefaultReactNativeHost(this) {
         override fun getPackages(): List<ReactPackage> =
             PackageList(this).packages.apply {
-              // Packages that cannot be autolinked yet can be added manually here.
+              add(FieldDiagnosticsPackage())
             }
 
         override fun getJSMainModuleName(): String = "index"
@@ -35,8 +35,27 @@ class MainApplication : Application(), ReactApplication {
 
   override fun onCreate() {
     super.onCreate()
+    installNativeCrashHandler()
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
+  }
+
+  private fun installNativeCrashHandler() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, error ->
+      try {
+        val dir = java.io.File(filesDir, "field-logs")
+        dir.mkdirs()
+        val file = java.io.File(dir, "native-crash.txt")
+        file.writeText(
+            "thread=${thread.name}\n${error.stackTraceToString()}",
+            Charsets.UTF_8,
+        )
+      } catch (_: Exception) {
+        // Keep the platform crash path even if the log write fails.
+      }
+      previous?.uncaughtException(thread, error)
+    }
   }
 
   override fun onConfigurationChanged(newConfig: Configuration) {

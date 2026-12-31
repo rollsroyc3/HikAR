@@ -70,6 +70,13 @@ import {
 } from '../ar/previewSpots';
 import { getDemSkyline } from '../ar/demSkyline';
 import { markTabSwitch } from '../perf/tabSwitchTiming';
+import {
+  fieldLogsEnabled,
+  logFieldEvent,
+  startFieldLogging,
+  updateFieldRuntime,
+} from '../diagnostics/fieldLog';
+import { FieldDiagnosticsOverlay } from '../diagnostics/FieldDiagnosticsOverlay';
 
 const HORIZONTAL_FOV = 66;
 
@@ -95,11 +102,13 @@ export function HikARScreen() {
   const [mapFocus, setMapFocus] = useState<{ latitude: number; longitude: number } | null>(null);
   const [mapSelectedPoi, setMapSelectedPoi] = useState<PointOfInterest | null>(null);
   const [size, setSize] = useState({ width: 390, height: 844 });
+  const captureRoot = useRef<View>(null);
 
   useEffect(() => {
     loadSettings().then((loaded) => {
       setSettings(loaded);
       setSettingsReady(true);
+      startFieldLogging(loaded).catch(() => undefined);
     });
     loadAlignOffset().then(setAlignOffset);
     loadCarPin().then(setCarPin);
@@ -108,6 +117,7 @@ export function HikARScreen() {
   const persistSettings = useCallback((next: AppSettings) => {
     setSettings(next);
     saveSettings(next).catch(() => undefined);
+    startFieldLogging(next).catch(() => undefined);
   }, []);
 
   const liveReady = settingsReady && settings.hasCompletedOnboarding && !introOpen;
@@ -170,6 +180,33 @@ export function HikARScreen() {
     [pack, previewSpotId],
   );
   const previewActive = previewSpot != null;
+  useEffect(() => {
+    logFieldEvent(settingsOpen ? 'modal_open' : 'modal_close', { modal: 'settings' });
+  }, [settingsOpen]);
+  useEffect(() => {
+    logFieldEvent(selected ? 'modal_open' : 'modal_close', { modal: 'poi' });
+  }, [selected]);
+  useEffect(() => {
+    logFieldEvent(clusterItems ? 'modal_open' : 'modal_close', { modal: 'cluster' });
+  }, [clusterItems]);
+  useEffect(() => {
+    if (calibrateOpen) {
+      logFieldEvent('calibrate_shown');
+    } else {
+      logFieldEvent('modal_close', { modal: 'calibrate' });
+    }
+  }, [calibrateOpen]);
+  useEffect(() => {
+    logFieldEvent('screen', { screen: mapOpen ? 'map' : previewActive ? 'preview' : 'camera' });
+  }, [mapOpen, previewActive]);
+  useEffect(() => {
+    logFieldEvent(previewActive ? 'preview_enter' : 'preview_exit');
+  }, [previewActive]);
+  useEffect(() => {
+    logFieldEvent('offline_map', {
+      phase: offlineMaps.records[pack.manifest.id]?.phase ?? 'missing',
+    });
+  }, [offlineMaps.records, pack.manifest.id]);
   const previewSkyline = useMemo(
     () => (previewSpot ? getDemSkyline(pack.dem, previewSpot) : null),
     [pack.dem, previewSpot],
@@ -524,8 +561,15 @@ export function HikARScreen() {
     );
   }
 
+  updateFieldRuntime({
+    fix,
+    packId: pack.manifest.id,
+    settings,
+    screen: previewActive ? 'preview' : mapOpen ? 'map' : 'camera',
+  });
+
   return (
-    <View style={styles.root} onLayout={onLayout}>
+    <View ref={captureRoot} style={styles.root} onLayout={onLayout} collapsable={false}>
       {!mapOpen && !previewActive && (
         <CameraPreview active={isCameraPreviewActive(cameraOverlayState)} />
       )}
@@ -741,6 +785,13 @@ export function HikARScreen() {
         visible={calibrateOpen}
         onClose={closeCalibrate}
         onOpenAlign={openAlignFromCalibrate}
+      />
+
+      <FieldDiagnosticsOverlay
+        enabled={fieldLogsEnabled(settings)}
+        captureTarget={captureRoot}
+        screen={previewActive ? 'preview' : mapOpen ? 'map' : 'camera'}
+        bottomOffset={bottomOverlayPadding(insets.bottom, 72)}
       />
 
       {alignOpen && arFix && (

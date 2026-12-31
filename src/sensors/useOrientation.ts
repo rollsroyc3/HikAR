@@ -5,6 +5,7 @@ import { applyHeadingOffset } from '../geo/align';
 import { fuseUprightOrientation, Vec3 } from '../geo/orientation';
 import { createHeadingFilter, createPitchFilter } from '../geo/oneEuro';
 import { compassAccuracyFromSample } from './compassAccuracy';
+import { updateSensorProbe } from '../diagnostics/sensorProbe';
 import {
   getOrientationSnapshot,
   publishOrientation,
@@ -16,6 +17,10 @@ interface UseOrientationEngineOptions {
   alignOffsetDeg: number;
   mockHeadingDeg?: number;
   enabled?: boolean;
+}
+
+function fusedPitchHint(gravity: { x: number; y: number; z: number }): number {
+  return (Math.atan2(-gravity.z, Math.hypot(gravity.x, gravity.y)) * 180) / Math.PI;
 }
 
 export function useOrientation() {
@@ -86,6 +91,11 @@ export function useOrientationEngine({
         if (!gravity || !mag) {
           return;
         }
+        updateSensorProbe({
+          magUt: Math.hypot(mag.x, mag.y, mag.z),
+          rollDeg: (Math.atan2(gravity.x, gravity.y) * 180) / Math.PI,
+          pitchDeg: fusedPitchHint(gravity),
+        });
         const fused = fuseUprightOrientation(
           { x: gravity.x, y: gravity.y, z: gravity.z },
           mag,

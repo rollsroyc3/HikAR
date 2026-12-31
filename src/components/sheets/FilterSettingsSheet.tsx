@@ -54,6 +54,7 @@ import {
   formatFeedbackCoords,
 } from '../../utils/feedback';
 import { markTabSwitch } from '../../perf/tabSwitchTiming';
+import { FieldLogSettings } from '../../diagnostics/FieldLogSettings';
 
 interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
@@ -758,6 +759,7 @@ function FilterSettingsSheetInner({
                     }
                   />
                 </View>
+                <FieldLogSettings settings={settings} onChange={onChange} />
                 {settings.enableDevPacks && (
                   <View style={styles.packChoices}>
                     <Pressable

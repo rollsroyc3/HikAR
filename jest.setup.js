@@ -14,6 +14,15 @@ jest.mock('@react-native-community/geolocation', () => ({
   clearWatch: jest.fn(),
 }));
 
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(async () => 'memory://shot.jpg'),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => false),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
 jest.mock('expo-sensors', () => ({
   DeviceMotion: {
     isAvailableAsync: jest.fn(async () => false),

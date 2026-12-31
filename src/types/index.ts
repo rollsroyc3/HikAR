@@ -90,6 +90,7 @@ export interface UserFix {
   longitude: number;
   accuracyMeters: number;
   altitudeMeters?: number;
+  speedMps?: number;
   timestamp: number;
 }
 

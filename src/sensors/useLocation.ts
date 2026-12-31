@@ -48,6 +48,7 @@ export function useLocation({ mockLocation, enabled = true }: UseLocationOptions
       longitude: position.coords.longitude,
       accuracyMeters: position.coords.accuracy,
       altitudeMeters: position.coords.altitude ?? undefined,
+      speedMps: position.coords.speed ?? undefined,
       timestamp: position.timestamp,
     });
     setError(null);
