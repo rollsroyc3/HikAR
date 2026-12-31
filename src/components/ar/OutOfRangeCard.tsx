@@ -32,7 +32,7 @@ export function OutOfRangeCard({
         {mapsCached ? (
           <Text style={styles.ready}>Offline maps ready</Text>
         ) : (
-          <Pressable onPress={onDownloadMaps}>
+          <Pressable style={styles.downloadHit} onPress={onDownloadMaps}>
             <Text style={styles.download}>Download offline maps (Topo + Satellite)</Text>
           </Pressable>
         )}
@@ -96,6 +96,12 @@ const styles = StyleSheet.create({
   secondaryText: {
     color: '#fff',
     fontWeight: '700',
+  },
+  downloadHit: {
+    marginTop: 8,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'flex-start',
   },
   download: {
     color: 'rgba(255,255,255,0.62)',
