@@ -10,17 +10,18 @@ import {
   isCompassAccuracyAlert,
 } from '../../sensors/compassAccuracy';
 import { DeviceOrientation } from '../../types';
+import { useOrientation } from '../../sensors/useOrientation';
 
 interface CalibrateCompassSheetProps {
   visible: boolean;
-  accuracy: DeviceOrientation['accuracy'];
+  accuracy?: DeviceOrientation['accuracy'];
   onClose: () => void;
   onOpenAlign: () => void;
 }
 
 function CalibrateCompassSheetInner({
   visible,
-  accuracy,
+  accuracy = 'unavailable',
   onClose,
   onOpenAlign,
 }: CalibrateCompassSheetProps) {
@@ -29,7 +30,7 @@ function CalibrateCompassSheetInner({
   const recoveredRef = useRef(false);
   const closeRef = useRef(sheet.requestClose);
   closeRef.current = sheet.requestClose;
-  const low = isCompassAccuracyAlert(accuracy);
+  const low = isCompassAccuracyAlert(accuracy ?? 'unavailable');
 
   useEffect(() => {
     if (!visible) {
@@ -112,7 +113,29 @@ function CalibrateCompassSheetInner({
   );
 }
 
-export const CalibrateCompassSheet = memo(CalibrateCompassSheetInner);
+const MemoCalibrateCompassSheet = memo(CalibrateCompassSheetInner);
+
+function LiveCalibrateCompassSheet(props: CalibrateCompassSheetProps) {
+  const liveAccuracy = useOrientation().accuracy;
+  return (
+    <MemoCalibrateCompassSheet
+      {...props}
+      accuracy={props.accuracy ?? liveAccuracy}
+    />
+  );
+}
+
+export function CalibrateCompassSheet(props: CalibrateCompassSheetProps) {
+  if (!props.visible) {
+    return (
+      <MemoCalibrateCompassSheet
+        {...props}
+        accuracy={props.accuracy ?? 'unavailable'}
+      />
+    );
+  }
+  return <LiveCalibrateCompassSheet {...props} />;
+}
 
 const styles = StyleSheet.create({
   overlay: {

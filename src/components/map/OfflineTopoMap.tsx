@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   clearedMapCameraPadding,
@@ -39,6 +39,10 @@ import {
   cachedPackBounds,
 } from '../../map/terrainCache';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import {
+  getOrientationSnapshot,
+  subscribeOrientation,
+} from '../../sensors/orientationStore';
 import { CarPin } from '../../storage/settings';
 import {
   buildMapStyle,
@@ -53,7 +57,8 @@ import {
 interface OfflineTopoMapProps {
   pack: ParkPack;
   user: LatLon | null;
-  headingDeg: number;
+  headingDeg?: number;
+  headingLive?: boolean;
   pois: PointOfInterest[];
   enabledCategories: Set<PoiCategory>;
   carPin: CarPin | null;
@@ -70,10 +75,21 @@ interface OfflineTopoMapProps {
   showPackBounds?: boolean;
 }
 
+const subscribeNoop = () => () => undefined;
+
+function useMapHeading(live: boolean, fallback: number): number {
+  return useSyncExternalStore(
+    live ? subscribeOrientation : subscribeNoop,
+    live ? () => getOrientationSnapshot().headingDeg : () => fallback,
+    live ? () => getOrientationSnapshot().headingDeg : () => fallback,
+  );
+}
+
 function OfflineTopoMapInner({
   pack,
   user,
-  headingDeg,
+  headingDeg = 0,
+  headingLive = false,
   pois,
   enabledCategories,
   carPin,
@@ -89,6 +105,7 @@ function OfflineTopoMapInner({
   onOpenOfflineMap,
   showPackBounds = false,
 }: OfflineTopoMapProps) {
+  const resolvedHeadingDeg = useMapHeading(headingLive, headingDeg);
   const insets = useSafeAreaInsets();
   const { height: viewportHeight } = useWindowDimensions();
   const hud = mapHudLayout(insets);
@@ -114,8 +131,8 @@ function OfflineTopoMapInner({
     if (!user) {
       return null;
     }
-    const left = destinationPoint(user, 900, headingDeg - 28);
-    const right = destinationPoint(user, 900, headingDeg + 28);
+    const left = destinationPoint(user, 900, resolvedHeadingDeg - 28);
+    const right = destinationPoint(user, 900, resolvedHeadingDeg + 28);
     return {
       type: 'FeatureCollection' as const,
       features: [
@@ -136,7 +153,7 @@ function OfflineTopoMapInner({
         },
       ],
     };
-  }, [user, headingDeg]);
+  }, [user, resolvedHeadingDeg]);
 
   const center = focus ?? user ?? pack.manifest.center;
   const visiblePois = useMemo(

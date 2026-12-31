@@ -5,10 +5,11 @@ import { bottomOverlayPadding } from '../../layout/safeArea';
 import { LatLon, PointOfInterest } from '../../types';
 import { bearingDegrees, distanceMeters } from '../../geo/haversine';
 import { headingDelta } from '../../geo/angles';
+import { useOrientation } from '../../sensors/useOrientation';
 
 interface TapToAlignProps {
   user: LatLon;
-  headingDeg: number;
+  headingDeg?: number;
   pois: PointOfInterest[];
   onAlign: (offsetDeg: number) => void;
   onClose: () => void;
@@ -21,6 +22,8 @@ export function TapToAlign({
   onAlign,
   onClose,
 }: TapToAlignProps) {
+  const liveHeadingDeg = useOrientation().headingDeg;
+  const resolvedHeadingDeg = headingDeg ?? liveHeadingDeg;
   const candidates = useMemo(() => {
     return pois
       .filter((poi) => poi.notability >= 3 && poi.category !== 'business')
@@ -29,10 +32,10 @@ export function TapToAlign({
         bearing: bearingDegrees(user, poi),
         distance: distanceMeters(user, poi),
       }))
-      .filter((item) => Math.abs(headingDelta(headingDeg, item.bearing)) < 35)
+      .filter((item) => Math.abs(headingDelta(resolvedHeadingDeg, item.bearing)) < 35)
       .sort((a, b) => a.distance - b.distance)
       .slice(0, 6);
-  }, [pois, user, headingDeg]);
+  }, [pois, user, resolvedHeadingDeg]);
 
   const insets = useSafeAreaInsets();
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -79,7 +82,7 @@ export function TapToAlign({
               if (!selected) {
                 return;
               }
-              onAlign(headingDelta(headingDeg, selected.bearing));
+              onAlign(headingDelta(resolvedHeadingDeg, selected.bearing));
             }}
             style={[styles.primary, !selected && styles.primaryDisabled]}
           >

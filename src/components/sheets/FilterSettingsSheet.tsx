@@ -1,4 +1,4 @@
-import React, { memo, useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
   Dimensions,
@@ -53,6 +53,7 @@ import {
   formatFeedbackAppInfo,
   formatFeedbackCoords,
 } from '../../utils/feedback';
+import { markTabSwitch } from '../../perf/tabSwitchTiming';
 
 interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
@@ -123,6 +124,7 @@ function FilterSettingsSheetInner({
     onClose,
   });
   const [tab, setTab] = useState<DrawerTab>('filters');
+  const [contentTab, setContentTab] = useState<DrawerTab>('filters');
   const [query, setQuery] = useState('');
   const [windowSize, setWindowSize] = useState(() => Dimensions.get('window'));
   const [screenHeight, setScreenHeight] = useState(
@@ -133,6 +135,7 @@ function FilterSettingsSheetInner({
   useEffect(() => {
     if (visible) {
       setTab('filters');
+      setContentTab('filters');
       setQuery('');
     }
   }, [visible]);
@@ -235,6 +238,14 @@ function FilterSettingsSheetInner({
   const sheetBottomPad =
     keyboardLift > 0 ? 12 : bottomOverlayPadding(insets.bottom, 16);
 
+  const selectTab = useCallback((id: DrawerTab) => {
+    markTabSwitch(`drawer tab ${id}`);
+    setTab(id);
+    requestAnimationFrame(() => {
+      setContentTab(id);
+    });
+  }, []);
+
   if (!sheet.mounted) {
     return null;
   }
@@ -292,10 +303,20 @@ function FilterSettingsSheetInner({
                 return (
                   <Pressable
                     key={id}
-                    onPress={() => setTab(id)}
-                    style={[styles.tab, active && styles.tabOn]}
+                    onPress={() => selectTab(id)}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      (active || pressed) && styles.tabOn,
+                    ]}
                   >
-                    <Text style={[styles.tabText, active && styles.tabTextOn]}>{label}</Text>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        active && styles.tabTextOn,
+                      ]}
+                    >
+                      {label}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -306,10 +327,8 @@ function FilterSettingsSheetInner({
           </View>
         </View>
 
-        <View
-          style={[styles.tabPane, tab !== 'filters' && styles.tabPaneHidden]}
-          pointerEvents={tab === 'filters' ? 'auto' : 'none'}
-        >
+        {contentTab === 'filters' && (
+        <View style={styles.tabPane}>
           <ScrollView
             style={styles.tabBody}
             contentContainerStyle={styles.content}
@@ -436,11 +455,10 @@ function FilterSettingsSheetInner({
             </View>
           </ScrollView>
         </View>
+        )}
 
-        <View
-          style={[styles.tabPane, tab !== 'nearby' && styles.tabPaneHidden]}
-          pointerEvents={tab === 'nearby' ? 'auto' : 'none'}
-        >
+        {contentTab === 'nearby' && (
+        <View style={styles.tabPane}>
           <View style={styles.nearbyPane}>
             <View style={styles.searchWrap}>
               <TextInput
@@ -521,11 +539,10 @@ function FilterSettingsSheetInner({
             </ScrollView>
           </View>
         </View>
+        )}
 
-        <View
-          style={[styles.tabPane, tab !== 'settings' && styles.tabPaneHidden]}
-          pointerEvents={tab === 'settings' ? 'auto' : 'none'}
-        >
+        {contentTab === 'settings' && (
+        <View style={styles.tabPane}>
           <ScrollView
             style={styles.tabBody}
             contentContainerStyle={styles.content}
@@ -773,6 +790,7 @@ function FilterSettingsSheetInner({
             <Text style={styles.originFooter}>Born in the Red River Gorge · 2024</Text>
           </ScrollView>
         </View>
+        )}
       </Animated.View>
     </View>
   );
