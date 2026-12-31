@@ -18,6 +18,7 @@ import {
   loadOfflineTopoUpdatedAt,
   saveOfflineTopoUpdatedAt,
 } from '../storage/settings';
+import { logFieldEvent } from '../diagnostics/fieldLog';
 
 export function useOfflineMaps(packs: ParkPack[]) {
   const packIds = offlinePackListKey(packs.map((pack) => pack.manifest.id));
@@ -86,6 +87,10 @@ export function useOfflineMaps(packs: ParkPack[]) {
         const onlineNow = await probeTopoNetwork();
         setOnline(onlineNow);
         if (!onlineNow) {
+          logFieldEvent('download_error', {
+            packId: pack.manifest.id,
+            error: 'No internet connection',
+          });
           throw new Error('No internet connection');
         }
         const { nativeId, satelliteNativeId } = await downloadOfflineTopo(
@@ -137,6 +142,10 @@ export function useOfflineMaps(packs: ParkPack[]) {
         }));
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Download failed';
+        logFieldEvent('download_error', {
+          packId: pack.manifest.id,
+          error: message,
+        });
         setRecords((current) => ({
           ...current,
           [pack.manifest.id]: reduceOfflineCache(

@@ -165,6 +165,19 @@ class FieldDiagnosticsModule(private val reactContext: ReactApplicationContext) 
   }
 
   @ReactMethod
+  fun serveOfflineStyles(topoJson: String, satelliteJson: String, promise: Promise) {
+    try {
+      OfflineStyleServer.serve(topoJson, satelliteJson)
+      val map = Arguments.createMap()
+      map.putString("topo", OfflineStyleServer.topoUrl())
+      map.putString("satellite", OfflineStyleServer.satelliteUrl())
+      promise.resolve(map)
+    } catch (error: Exception) {
+      promise.reject("serveOfflineStyles", error)
+    }
+  }
+
+  @ReactMethod
   fun consumeNativeCrash(promise: Promise) {
     try {
       val file = File(reactContext.filesDir, "field-logs/native-crash.txt")

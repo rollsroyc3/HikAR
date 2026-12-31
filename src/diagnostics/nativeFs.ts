@@ -20,6 +20,10 @@ interface FieldDiagnosticsNative {
   }>;
   consumeNativeCrash(): Promise<string>;
   consumeMemoryWarning(): Promise<number | null>;
+  serveOfflineStyles(
+    topoJson: string,
+    satelliteJson: string,
+  ): Promise<{ topo: string; satellite: string }>;
 }
 
 const native = NativeModules.FieldDiagnostics as FieldDiagnosticsNative | undefined;

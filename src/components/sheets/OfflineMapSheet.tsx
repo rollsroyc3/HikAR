@@ -76,7 +76,9 @@ function OfflineMapSheetInner({
           </View>
         </View>
         <Text style={styles.packName}>{pack.manifest.name}</Text>
-        <Text style={styles.status}>{offlineMapStatusLabel(record)}</Text>
+        <Text style={[styles.status, phase === 'error' && styles.errorStatus]}>
+          {offlineMapStatusLabel(record)}
+        </Text>
         <Text style={styles.meta}>
           {estimate.tileCount} tiles · Topo + Satellite ·{' '}
           {offlineMapSizeLabel(record, estimate.estimatedBytes)}
@@ -168,6 +170,9 @@ const styles = StyleSheet.create({
     color: '#F0B429',
     fontWeight: '700',
     marginBottom: 4,
+  },
+  errorStatus: {
+    color: '#FCA5A5',
   },
   meta: {
     color: 'rgba(255,255,255,0.72)',

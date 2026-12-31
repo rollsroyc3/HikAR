@@ -11,6 +11,18 @@ import {
   offlineSatellitePackKey,
   offlineTopoPackKey,
 } from '../map/offlineBounds';
+import { logFieldEvent } from '../diagnostics/fieldLog';
+import {
+  createDownloadWatch,
+  downloadWatchStalled,
+  isOfflineStyleUrl,
+  noteDownloadProgress,
+  OFFLINE_DOWNLOAD_STALL_MS,
+  OFFLINE_TILE_COUNT_LIMIT,
+  offlineTileLimitError,
+  shouldRecreateStuckPack,
+} from './offlineDownloadWatch';
+import { resolveOfflineStyleUrls } from './offlineStyleUrl';
 
 export type OfflineCachePhase = 'missing' | 'downloading' | 'ready' | 'error';
 
@@ -206,6 +218,23 @@ export async function probeTopoNetwork(): Promise<boolean> {
   }
 }
 
+interface ActiveDownloadWatch {
+  packId: string;
+  stop: () => void;
+}
+
+let activeWatch: ActiveDownloadWatch | null = null;
+
+export function stopOfflineDownloadWatch(): void {
+  activeWatch?.stop();
+  activeWatch = null;
+}
+
+async function deletePackById(nativeId: string): Promise<void> {
+  OfflineManager.removeListener(nativeId);
+  await OfflineManager.deletePack(nativeId);
+}
+
 async function downloadOfflineLayer(
   pack: ParkPack,
   key: string,
@@ -213,6 +242,9 @@ async function downloadOfflineLayer(
   onProgress: (status: OfflinePackStatus) => void,
   onError: (message: string) => void,
 ): Promise<{ nativeId: string }> {
+  if (!isOfflineStyleUrl(mapStyle)) {
+    throw new Error('Offline map packs need a style URL');
+  }
   const estimate = estimateOfflineTopo(pack);
   const existing = (await OfflineManager.getPacks()).find(
     (item) => metadataKey(item.metadata) === key,
@@ -223,13 +255,33 @@ async function downloadOfflineLayer(
       onProgress(status);
       return { nativeId: existing.id };
     }
-    await OfflineManager.addListener(
-      existing.id,
-      (_offlinePack, next) => onProgress(next),
-      (_offlinePack, error) => onError(error.message),
-    );
-    await existing.resume();
-    return { nativeId: existing.id };
+    if (
+      shouldRecreateStuckPack(
+        {
+          state: status.state,
+          completedResourceCount: status.completedResourceCount,
+          percentage: status.percentage,
+        },
+        OFFLINE_DOWNLOAD_STALL_MS,
+      )
+    ) {
+      // A previous attempt already sat at 0 resources, so rebuild the pack.
+      logFieldEvent('download_recreate', {
+        packId: pack.manifest.id,
+        key,
+        nativeId: existing.id,
+        completedResourceCount: status.completedResourceCount,
+      });
+      await deletePackById(existing.id);
+    } else {
+      await OfflineManager.addListener(
+        existing.id,
+        (_offlinePack, next) => onProgress(next),
+        (_offlinePack, error) => onError(error.message),
+      );
+      await existing.resume();
+      return { nativeId: existing.id };
+    }
   }
 
   const created = await OfflineManager.createPack(
@@ -246,6 +298,130 @@ async function downloadOfflineLayer(
   return { nativeId: created.id };
 }
 
+function startDownloadWatch(options: {
+  packId: string;
+  nativeIds: string[];
+  onProgress: (status: {
+    percentage: number;
+    completedResourceSize: number;
+    completedResourceCount: number;
+    state: string;
+  }) => void;
+  onError: (message: string) => void;
+  readCombined: () => {
+    percentage: number;
+    bytes: number;
+    complete: boolean;
+    completedResources: number;
+  };
+}): void {
+  stopOfflineDownloadWatch();
+  let watch = createDownloadWatch();
+  let stopped = false;
+  let lastLoggedPercentage = -1;
+
+  const stop = () => {
+    stopped = true;
+    clearInterval(timer);
+  };
+
+  const fail = (message: string, stalled: boolean) => {
+    if (stopped) {
+      return;
+    }
+    stop();
+    if (activeWatch?.packId === options.packId) {
+      activeWatch = null;
+    }
+    logFieldEvent(stalled ? 'download_stalled' : 'download_error', {
+      packId: options.packId,
+      error: message,
+      percentage: watch.percentage,
+      bytes: watch.bytes,
+    });
+    options.onError(message);
+    for (const id of options.nativeIds) {
+      OfflineManager.getPack(id)
+        .then((pack) => pack.pause())
+        .catch(() => undefined);
+    }
+  };
+
+  const sample = async () => {
+    if (stopped) {
+      return;
+    }
+    try {
+      const statuses = await Promise.all(
+        options.nativeIds.map(async (id) => {
+          const pack = await OfflineManager.getPack(id);
+          return pack.status();
+        }),
+      );
+      const combined = combineOfflineLayerProgress(
+        statuses.map((status) => ({
+          percentage: status.percentage,
+          bytes: status.completedResourceSize,
+          complete: status.state === 'complete',
+        })),
+      );
+      const completedResources = statuses.reduce(
+        (sum, status) => sum + status.completedResourceCount,
+        0,
+      );
+      watch = noteDownloadProgress(
+        watch,
+        {
+          percentage: combined.percentage,
+          bytes: combined.bytes,
+          completedResources,
+        },
+      );
+      options.onProgress({
+        percentage: combined.percentage,
+        completedResourceSize: combined.bytes,
+        completedResourceCount: completedResources,
+        state: combined.complete ? 'complete' : 'active',
+      });
+      if (
+        combined.percentage >= lastLoggedPercentage + 5 ||
+        combined.complete
+      ) {
+        lastLoggedPercentage = combined.percentage;
+        logFieldEvent(combined.complete ? 'download_complete' : 'download_progress', {
+          packId: options.packId,
+          percentage: combined.percentage,
+          bytes: combined.bytes,
+          completedResources,
+        });
+      }
+      if (combined.complete) {
+        stop();
+        if (activeWatch?.packId === options.packId) {
+          activeWatch = null;
+        }
+        return;
+      }
+    } catch {
+      const current = options.readCombined();
+      watch = noteDownloadProgress(watch, {
+        percentage: current.percentage,
+        bytes: current.bytes,
+        completedResources: current.completedResources,
+      });
+    }
+    if (downloadWatchStalled(watch)) {
+      fail('Download stalled', true);
+    }
+  };
+
+  const timer = setInterval(() => {
+    sample().catch(() => undefined);
+  }, 1000);
+  activeWatch = { packId: options.packId, stop };
+  sample().catch(() => undefined);
+}
+
 export async function downloadOfflineTopo(
   pack: ParkPack,
   onProgress: (status: {
@@ -255,12 +431,38 @@ export async function downloadOfflineTopo(
   }) => void,
   onError: (message: string) => void,
 ): Promise<{ nativeId: string; satelliteNativeId: string }> {
+  stopOfflineDownloadWatch();
   const estimate = estimateOfflineTopo(pack);
-  OfflineManager.setTileCountLimit(Math.max(12000, estimate.tileCount * 2));
+  const limitError = offlineTileLimitError(estimate.tileCount);
+  if (limitError) {
+    logFieldEvent('download_error', {
+      packId: pack.manifest.id,
+      error: limitError,
+      tileCount: estimate.tileCount,
+    });
+    throw new Error(limitError);
+  }
+
+  OfflineManager.setTileCountLimit(OFFLINE_TILE_COUNT_LIMIT);
+  OfflineManager.setProgressEventThrottle(300);
 
   const layerStatus = {
-    topo: { percentage: 0, bytes: 0, complete: false },
-    satellite: { percentage: 0, bytes: 0, complete: false },
+    topo: { percentage: 0, bytes: 0, complete: false, completedResources: 0 },
+    satellite: { percentage: 0, bytes: 0, complete: false, completedResources: 0 },
+  };
+
+  let failed = false;
+  const fail = (message: string) => {
+    if (failed) {
+      return;
+    }
+    failed = true;
+    stopOfflineDownloadWatch();
+    logFieldEvent('download_error', {
+      packId: pack.manifest.id,
+      error: message || 'Download failed',
+    });
+    onError(message || 'Download failed');
   };
 
   const emit = () => {
@@ -282,21 +484,69 @@ export async function downloadOfflineTopo(
         percentage: status.percentage,
         bytes: status.completedResourceSize,
         complete: status.state === 'complete',
+        completedResources: status.completedResourceCount,
       };
       emit();
     };
 
+  logFieldEvent('download_start', {
+    packId: pack.manifest.id,
+    tileCount: estimate.tileCount,
+    tilesPerLayer: estimate.tilesPerLayer,
+    tileLimit: OFFLINE_TILE_COUNT_LIMIT,
+  });
+
+  const styles = await resolveOfflineStyleUrls();
+  logFieldEvent('download_style', {
+    packId: pack.manifest.id,
+    topo: styles.topo,
+    satellite: styles.satellite,
+  });
+
   const keys = offlineMapPackKeys(pack.manifest.id);
   const [topo, satellite] = await Promise.all([
-    downloadOfflineLayer(pack, keys.topo, topoStyleJson(), track('topo'), onError),
+    downloadOfflineLayer(pack, keys.topo, styles.topo, track('topo'), fail),
     downloadOfflineLayer(
       pack,
       keys.satellite,
-      satelliteStyleJson(),
+      styles.satellite,
       track('satellite'),
-      onError,
+      fail,
     ),
   ]);
+
+  if (!failed) {
+    startDownloadWatch({
+      packId: pack.manifest.id,
+      nativeIds: [topo.nativeId, satellite.nativeId],
+      onProgress: (status) => {
+        onProgress({
+          percentage: status.percentage,
+          completedResourceSize: status.completedResourceSize,
+          state: status.state,
+        });
+      },
+      onError: (message) => {
+        if (failed) {
+          return;
+        }
+        failed = true;
+        onError(message);
+      },
+      readCombined: () => {
+        const combined = combineOfflineLayerProgress([
+          layerStatus.topo,
+          layerStatus.satellite,
+        ]);
+        return {
+          ...combined,
+          completedResources:
+            layerStatus.topo.completedResources + layerStatus.satellite.completedResources,
+        };
+      },
+    });
+  }
+
   return { nativeId: topo.nativeId, satelliteNativeId: satellite.nativeId };
 }
 
@@ -304,6 +554,7 @@ export async function cancelOfflineTopo(
   nativeId: string | null,
   satelliteNativeId?: string | null,
 ): Promise<void> {
+  stopOfflineDownloadWatch();
   for (const id of [nativeId, satelliteNativeId]) {
     if (!id) {
       continue;
@@ -318,6 +569,7 @@ export async function deleteOfflineTopo(
   satelliteNativeId?: string | null,
   packId?: string,
 ): Promise<void> {
+  stopOfflineDownloadWatch();
   const ids = new Set<string>();
   if (nativeId) {
     ids.add(nativeId);

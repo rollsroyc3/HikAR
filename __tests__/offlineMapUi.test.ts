@@ -67,6 +67,13 @@ describe('offline map FAB and sheet copy', () => {
       showCachedBadge: true,
     });
     expect(offlineMapStatusLabel(ready)).toBe('Cached');
+
+    const stalled = reduceOfflineCache(downloading, {
+      type: 'fail',
+      error: 'Download stalled',
+    });
+    expect(offlineMapFabState(stalled).kind).toBe('error');
+    expect(offlineMapStatusLabel(stalled)).toBe('Download stalled');
     expect(offlineMapSizeLabel(ready, 3_000_000)).toMatch(/MB/);
     expect(formatOfflineUpdatedAt(ready.updatedAt)).toBeTruthy();
   });

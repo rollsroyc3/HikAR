@@ -72,9 +72,24 @@ jest.mock('@maplibre/maplibre-react-native', () => {
       addListener: jest.fn(async () => undefined),
       removeListener: jest.fn(),
       setTileCountLimit: jest.fn(),
+      setProgressEventThrottle: jest.fn(),
     },
   };
 });
+
+jest.mock('expo-file-system', () => ({
+  Paths: { document: { uri: 'file:///tmp/hikar-docs' } },
+  File: class {
+    uri;
+    constructor(...parts) {
+      this.uri = parts
+        .map((part) => (typeof part === 'string' ? part : part?.uri ?? ''))
+        .filter(Boolean)
+        .join('/');
+    }
+    write = jest.fn(async () => undefined);
+  },
+}));
 
 jest.mock('react-native-svg', () => {
   const React = require('react');
