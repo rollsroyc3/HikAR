@@ -5,7 +5,11 @@ import { resolvedBottomInset } from '../layout/safeArea';
 import { normalizeHeading } from '../geo/angles';
 import { projectNearbyPois } from '../ar/selectPois';
 import { layoutArOverlay } from '../ar/declutter';
+import { stabilizeLabelSlots, StickySlot } from '../ar/labelStickiness';
+import { useEasedOverlay } from '../ar/useEasedOverlay';
 import { useSmoothedMarkers } from '../ar/useSmoothedMarkers';
+import { EdgeSide } from '../geo/projection';
+import { LaidOutEdgeIndicator } from '../ar/edgeIndicators';
 import { pickLiveOrFrozen } from '../sensors/cameraPause';
 import { useOrientation } from '../sensors/useOrientation';
 import { isCompassAccuracyAlert } from '../sensors/compassAccuracy';
@@ -102,6 +106,10 @@ function CameraLiveLayerInner({
     ? normalizeHeading(orientation.headingDeg + previewDragDeg)
     : orientation.headingDeg;
 
+  const previousEdgeSides = useRef(new Map<string, EdgeSide>());
+  const previousEdges = useRef<LaidOutEdgeIndicator[]>([]);
+  const previousSlots = useRef(new Map<string, StickySlot>());
+
   const liveProjected = useMemo(() => {
     if (!arFix || !arWorkActive) {
       return [];
@@ -117,6 +125,7 @@ function CameraLiveLayerInner({
       maxDistanceMeters: settings.maxDistanceMeters,
       enabledCategories,
       hideBehindRidge: settings.hideBehindRidge,
+      previousEdgeSides: previousEdgeSides.current,
     });
   }, [
     arFix,
@@ -143,7 +152,7 @@ function CameraLiveLayerInner({
   projectedRef.current = projected;
 
   const smoothed = useSmoothedMarkers(projected, !arWorkActive);
-  const overlayLayout = useMemo(
+  const laidOut = useMemo(
     () =>
       arWorkActive
         ? layoutArOverlay(smoothed, {
@@ -151,6 +160,7 @@ function CameraLiveLayerInner({
             hideBehindRidge: settings.hideBehindRidge,
             screenWidth: camera.width,
             screenHeight: camera.height,
+            previousEdges: previousEdges.current,
           })
         : { markers: [], edges: [] },
     [
@@ -162,6 +172,25 @@ function CameraLiveLayerInner({
       camera.height,
     ],
   );
+  const sticky = stabilizeLabelSlots(
+    laidOut.markers,
+    laidOut.edges,
+    previousSlots.current,
+    Date.now(),
+    camera.height,
+  );
+  if (arWorkActive) {
+    previousSlots.current = sticky.slots;
+    previousEdges.current = laidOut.edges;
+    const nextSides = new Map<string, EdgeSide>();
+    for (const item of projected) {
+      if (item.edgeSide) {
+        nextSides.set(item.poi.id, item.edgeSide);
+      }
+    }
+    previousEdgeSides.current = nextSides;
+  }
+  const easedLayout = useEasedOverlay(sticky.markers, laidOut.edges);
 
   return (
     <>
@@ -203,12 +232,12 @@ function CameraLiveLayerInner({
           )}
 
         {!showOutOfRangeCard &&
-          overlayLayout.markers.map((layout) => (
+          easedLayout.markers.map((layout) => (
             <MarkerLeader key={`leader-${layout.id}`} layout={layout} />
           ))}
 
         {!showOutOfRangeCard &&
-          overlayLayout.markers.map((layout) =>
+          easedLayout.markers.map((layout) =>
             layout.kind === 'cluster' ? (
               <ClusterPill
                 key={layout.id}
@@ -230,7 +259,7 @@ function CameraLiveLayerInner({
 
         {!showOutOfRangeCard &&
           arWorkActive &&
-          overlayLayout.edges.map((indicator) => (
+          easedLayout.edges.map((indicator) => (
             <EdgeIndicator
               key={indicator.item.poi.id}
               indicator={indicator}

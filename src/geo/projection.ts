@@ -28,6 +28,28 @@ export function edgeSideForDelta(
   return null;
 }
 
+/** Keep a behind-camera pill on its current side until the pan clears this band. */
+export const EDGE_BEHIND_DEADBAND_DEG = 10;
+
+export function stabilizeEdgeSide(
+  signedDeltaDeg: number,
+  halfHorizontalFovDeg: number,
+  previousSide: EdgeSide | null | undefined,
+): EdgeSide | null {
+  const raw = edgeSideForDelta(signedDeltaDeg, halfHorizontalFovDeg);
+  if (raw == null) {
+    return null;
+  }
+  if (
+    previousSide &&
+    previousSide !== raw &&
+    Math.abs(signedDeltaDeg) >= 180 - EDGE_BEHIND_DEADBAND_DEG
+  ) {
+    return previousSide;
+  }
+  return raw;
+}
+
 export interface CameraIntrinsics {
   width: number;
   height: number;

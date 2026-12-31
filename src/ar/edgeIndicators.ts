@@ -67,16 +67,52 @@ export function edgeBoxesOverlap(a: EdgeIndicatorBox, b: EdgeIndicatorBox): bool
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 }
 
+function stickySideItems(
+  items: ProjectedPoi[],
+  previous: LaidOutEdgeIndicator[],
+): ProjectedPoi[] {
+  const byId = new Map(items.map((item) => [item.poi.id, item]));
+  const kept = previous
+    .map((indicator) => byId.get(indicator.item.poi.id))
+    .filter((item): item is ProjectedPoi => item != null);
+  const keptIds = new Set(kept.map((item) => item.poi.id));
+  const newcomers = items
+    .filter((item) => !keptIds.has(item.poi.id))
+    .sort((a, b) => priority(b) - priority(a) || a.distanceMeters - b.distanceMeters);
+  return [...kept, ...newcomers].slice(0, MAX_EDGE_INDICATORS_PER_SIDE);
+}
+
+function stickyBearingOrder(
+  items: ProjectedPoi[],
+  previous: LaidOutEdgeIndicator[],
+): ProjectedPoi[] {
+  const previousOrder = previous.map((indicator) => indicator.item.poi.id);
+  return [...items].sort((a, b) => {
+    const aPrev = previousOrder.indexOf(a.poi.id);
+    const bPrev = previousOrder.indexOf(b.poi.id);
+    if (aPrev >= 0 && bPrev >= 0) {
+      return aPrev - bPrev;
+    }
+    return (
+      a.signedDeltaDeg - b.signedDeltaDeg ||
+      a.bearingDeg - b.bearingDeg ||
+      a.poi.name.localeCompare(b.poi.name)
+    );
+  });
+}
+
 function layoutSide(
   items: ProjectedPoi[],
   side: 'left' | 'right',
   screenWidth: number,
   screenHeight: number,
+  previous: LaidOutEdgeIndicator[] = [],
 ): LaidOutEdgeIndicator[] {
-  const chosen = [...items]
-    .sort((a, b) => priority(b) - priority(a) || a.distanceMeters - b.distanceMeters)
-    .slice(0, MAX_EDGE_INDICATORS_PER_SIDE)
-    .sort((a, b) => a.y - b.y || a.poi.name.localeCompare(b.poi.name));
+  const previousOnSide = previous.filter((indicator) => indicator.side === side);
+  const chosen = stickyBearingOrder(
+    stickySideItems(items, previousOnSide),
+    previousOnSide,
+  );
 
   const minTop = 88;
   const maxTop = Math.max(minTop, screenHeight - 140);
@@ -110,6 +146,7 @@ export function layoutEdgeIndicators(
   items: ProjectedPoi[],
   screenWidth: number,
   screenHeight: number,
+  previous: LaidOutEdgeIndicator[] = [],
 ): LaidOutEdgeIndicator[] {
   const offScreen = items.filter((item) => item.edgeSide != null);
   return [
@@ -118,12 +155,14 @@ export function layoutEdgeIndicators(
       'left',
       screenWidth,
       screenHeight,
+      previous,
     ),
     ...layoutSide(
       offScreen.filter((item) => item.edgeSide === 'right'),
       'right',
       screenWidth,
       screenHeight,
+      previous,
     ),
   ];
 }

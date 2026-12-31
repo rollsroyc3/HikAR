@@ -42,6 +42,7 @@ export interface DeclutterOptions {
   hideBehindRidge?: boolean;
   screenWidth?: number;
   screenHeight?: number;
+  previousEdges?: LaidOutEdgeIndicator[];
 }
 
 export interface MarkerBox {
@@ -466,7 +467,12 @@ export function layoutArOverlay(
 ): ArOverlayLayout {
   const screenWidth = options.screenWidth ?? 390;
   const screenHeight = options.screenHeight ?? 844;
-  let edges = layoutEdgeIndicators(items, screenWidth, screenHeight);
+  let edges = layoutEdgeIndicators(
+    items,
+    screenWidth,
+    screenHeight,
+    options.previousEdges,
+  );
   let markers = avoidOccupiedEdgeSlots(
     declutterMarkers(items, options),
     edges,
@@ -484,7 +490,12 @@ export function layoutArOverlay(
   const extras = blocked.flatMap((marker) =>
     handoffItemsForMarker(marker, screenWidth),
   );
-  edges = layoutEdgeIndicators([...items, ...extras], screenWidth, screenHeight);
+  edges = layoutEdgeIndicators(
+    [...items, ...extras],
+    screenWidth,
+    screenHeight,
+    options.previousEdges,
+  );
   markers = avoidOccupiedEdgeSlots(markers, edges, screenWidth, screenHeight);
   const edgeIds = new Set(edges.map((edge) => edge.item.poi.id));
   const unrestored = blocked.filter((marker) => {

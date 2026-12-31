@@ -10,7 +10,12 @@ import { resolveElevation, usesRidgeElevation } from '../geo/dem';
 import { bearingDegrees, distanceMeters } from '../geo/haversine';
 import { checkLineOfSight } from '../geo/los';
 import { pitchDegrees } from '../geo/pitch';
-import { CameraIntrinsics, projectToScreen } from '../geo/projection';
+import {
+  CameraIntrinsics,
+  EdgeSide,
+  projectToScreen,
+  stabilizeEdgeSide,
+} from '../geo/projection';
 
 export interface SelectPoiOptions {
   user: LatLon;
@@ -23,6 +28,7 @@ export interface SelectPoiOptions {
   maxDistanceMeters: number;
   enabledCategories: Set<PoiCategory>;
   hideBehindRidge?: boolean;
+  previousEdgeSides?: ReadonlyMap<string, EdgeSide>;
 }
 
 function scorePoi(poi: PointOfInterest, distance: number, visible: boolean): number {
@@ -44,6 +50,7 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
     maxDistanceMeters,
     enabledCategories,
     hideBehindRidge = false,
+    previousEdgeSides,
   } = options;
 
   const projected: Array<ProjectedPoi & { score: number }> = [];
@@ -86,6 +93,11 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
       pitchDeg,
       camera,
     );
+    const edgeSide = stabilizeEdgeSide(
+      screen.signedDeltaDeg,
+      camera.horizontalFovDeg / 2,
+      previousEdgeSides?.get(poi.id),
+    );
 
     projected.push({
       poi,
@@ -95,12 +107,12 @@ export function projectNearbyPois(options: SelectPoiOptions): ProjectedPoi[] {
       elevationMeters,
       elevationDeltaMeters: elevationMeters - userElevationM,
       visible: los.visible,
-      onScreen: screen.onScreen,
+      onScreen: edgeSide == null,
       x: screen.x,
       y: screen.y,
       signedDeltaDeg: screen.signedDeltaDeg,
-      edgeSide: screen.edgeSide,
-      edgeAngleDeg: screen.edgeAngleDeg,
+      edgeSide,
+      edgeAngleDeg: edgeSide === 'left' ? -90 : edgeSide === 'right' ? 90 : 0,
       score: scorePoi(poi, distance, los.visible),
     });
   }
