@@ -140,17 +140,13 @@ describe('label placement stickiness', () => {
       screenWidth: 844,
       screenHeight: 390,
     });
-    const placedBelow: LaidOutMarker = {
-      ...first.markers[0],
-      y: first.markers[0].anchorY + 62,
-      showLeader: true,
-    };
+    const raisedOffset = -(16 + 50 / 2) - 58;
     const previous = new Map<string, StickySlot>([
       [
         'raven-rock',
         {
           offsetX: 0,
-          offsetY: 62,
+          offsetY: raisedOffset,
           showLeader: true,
           invalidSinceMs: null,
         },
@@ -172,9 +168,9 @@ describe('label placement stickiness', () => {
       390,
     );
     const label = sticky.markers.find((marker) => marker.id === 'raven-rock');
-    expect(label?.y).toBeCloseTo((label?.anchorY ?? 0) + 62, 5);
+    expect(label?.y).toBeCloseTo((label?.anchorY ?? 0) + raisedOffset, 5);
     expect(label?.showLeader).toBe(true);
-    expect(placedBelow.y).toBeGreaterThan(placedBelow.anchorY);
+    expect((label?.y ?? 0) + 25).toBeLessThanOrEqual((label?.anchorY ?? 0) - 16);
   });
 
   it('moves a sticky slot only after a real collision lasts past the hold window', () => {
@@ -186,32 +182,32 @@ describe('label placement stickiness', () => {
         anchorX: 400,
         anchorY: 180,
         x: 400,
-        y: 180,
-        showLeader: false,
+        y: 139,
+        showLeader: true,
       },
       {
         id: 'blocker',
         kind: 'label',
-        item: fakeProjected('blocker', 400, 242),
+        item: fakeProjected('blocker', 400, 200),
         anchorX: 400,
-        anchorY: 242,
+        anchorY: 200,
         x: 400,
-        y: 242,
-        showLeader: false,
+        y: 81,
+        showLeader: true,
       },
     ];
     const previous = new Map<string, StickySlot>([
       [
         'raven-rock',
-        { offsetX: 0, offsetY: 62, showLeader: true, invalidSinceMs: null },
+        { offsetX: 0, offsetY: -99, showLeader: true, invalidSinceMs: null },
       ],
       [
         'blocker',
-        { offsetX: 0, offsetY: 0, showLeader: false, invalidSinceMs: null },
+        { offsetX: 0, offsetY: -119, showLeader: true, invalidSinceMs: null },
       ],
     ]);
     const held = stabilizeLabelSlots(markers, [], previous, 1_000, 390);
-    expect(held.markers.find((marker) => marker.id === 'raven-rock')?.y).toBe(242);
+    expect(held.markers.find((marker) => marker.id === 'raven-rock')?.y).toBe(81);
     const released = stabilizeLabelSlots(
       markers,
       [],
@@ -219,6 +215,6 @@ describe('label placement stickiness', () => {
       1_000 + 180,
       390,
     );
-    expect(released.markers.find((marker) => marker.id === 'raven-rock')?.y).toBe(180);
+    expect(released.markers.find((marker) => marker.id === 'raven-rock')?.y).toBe(139);
   });
 });

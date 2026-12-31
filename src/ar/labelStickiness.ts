@@ -1,7 +1,10 @@
 import {
+  LABEL_ANCHOR_GAP,
   LABEL_GAP,
+  LABEL_HEIGHT,
   LaidOutMarker,
   MarkerBox,
+  baseLabelCenterY,
   markerBox,
 } from './declutter';
 import { LaidOutEdgeIndicator, edgeIndicatorBox } from './edgeIndicators';
@@ -58,16 +61,18 @@ function stickyMarker(
   slot: StickySlot,
   screenHeight: number,
 ): LaidOutMarker {
-  const y = clampStickyY(marker, marker.anchorY + slot.offsetY, screenHeight);
+  const maxY =
+    marker.kind === 'label' ? baseLabelCenterY(marker.anchorY) : marker.anchorY;
+  const y = Math.min(
+    maxY,
+    clampStickyY(marker, marker.anchorY + slot.offsetY, screenHeight),
+  );
   const x = marker.anchorX + slot.offsetX;
   return {
     ...marker,
     x,
     y,
-    showLeader:
-      marker.kind === 'label'
-        ? slot.showLeader || Math.abs(y - marker.anchorY) > LABEL_GAP
-        : marker.showLeader,
+    showLeader: marker.kind === 'label' ? true : marker.showLeader,
   };
 }
 
@@ -83,7 +88,12 @@ export function stabilizeLabelSlots(
 
   for (const marker of markers) {
     const prev = previous.get(marker.id);
-    if (!prev || marker.kind === 'dot') {
+    const stickyAllowed =
+      prev != null &&
+      marker.kind !== 'dot' &&
+      (marker.kind !== 'label' ||
+        prev.offsetY <= -(LABEL_ANCHOR_GAP + LABEL_HEIGHT / 2) + 0.5);
+    if (!prev || !stickyAllowed) {
       stabilized.push(marker);
       nextSlots.set(marker.id, {
         offsetX: marker.x - marker.anchorX,

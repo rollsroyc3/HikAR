@@ -63,20 +63,18 @@ export function PoiBadge({
 
   return (
     <>
-      {layout.showLeader ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.anchor,
-            {
-              left: layout.anchorX - 3,
-              top: layout.anchorY - 3,
-              backgroundColor: CATEGORY_COLORS[item.poi.category],
-              opacity: dimmed ? 0.35 : 0.9,
-            },
-          ]}
-        />
-      ) : null}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.anchor,
+          {
+            left: layout.anchorX - 3,
+            top: layout.anchorY - 3,
+            backgroundColor: CATEGORY_COLORS[item.poi.category],
+            opacity: dimmed ? 0.35 : 0.9,
+          },
+        ]}
+      />
       <Pressable
         onPress={() => onPress(item)}
         style={[
@@ -181,17 +179,16 @@ export function MarkerLeader({ layout }: { layout: LaidOutMarker }) {
   if (!layout.showLeader || layout.kind !== 'label') {
     return null;
   }
-  const labelOffset = layout.kind === 'label' ? LABEL_HEIGHT / 2 : 0;
-  const endY = layout.y + (layout.y >= layout.anchorY ? -labelOffset : labelOffset);
+  const labelBottomY = layout.y + LABEL_HEIGHT / 2;
   return (
     <View
       pointerEvents="none"
       style={{
         position: 'absolute',
         left: layout.anchorX,
-        top: Math.min(endY, layout.anchorY),
+        top: Math.min(labelBottomY, layout.anchorY),
         width: 1,
-        height: Math.abs(layout.anchorY - endY),
+        height: Math.max(0, layout.anchorY - labelBottomY),
         backgroundColor: 'rgba(255,255,255,0.55)',
         zIndex: 0,
       }}
