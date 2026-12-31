@@ -19,6 +19,7 @@ interface FieldDiagnosticsNative {
     thermalStatus: number;
   }>;
   consumeNativeCrash(): Promise<string>;
+  consumeMemoryWarning(): Promise<number | null>;
 }
 
 const native = NativeModules.FieldDiagnostics as FieldDiagnosticsNative | undefined;

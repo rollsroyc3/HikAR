@@ -1,4 +1,4 @@
-import { AppState, AppStateStatus } from 'react-native';
+import { AppState, AppStateStatus, NativeModules } from 'react-native';
 import { AppSettings } from '../storage/settings';
 import { UserFix } from '../types';
 import { FieldLogWriter, FieldSessionInfo } from './fieldLogWriter';
@@ -121,6 +121,13 @@ export async function startFieldLogging(settings: AppSettings): Promise<void> {
       .then((power) => {
         if (power) {
           logFieldEvent('power', power);
+        }
+      })
+      .catch(() => undefined);
+    NativeModules.FieldDiagnostics?.consumeMemoryWarning?.()
+      .then((level: number | null) => {
+        if (level != null) {
+          logFieldEvent('low_memory', { level });
         }
       })
       .catch(() => undefined);

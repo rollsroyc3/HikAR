@@ -13,6 +13,10 @@ import com.facebook.react.bridge.ReactMethod
 import java.io.File
 import java.io.FileOutputStream
 
+object FieldDiagnosticsMemory {
+  @Volatile var lastLevel: Int? = null
+}
+
 class FieldDiagnosticsModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
@@ -146,6 +150,17 @@ class FieldDiagnosticsModule(private val reactContext: ReactApplicationContext) 
       promise.resolve(map)
     } catch (error: Exception) {
       promise.reject("power", error)
+    }
+  }
+
+  @ReactMethod
+  fun consumeMemoryWarning(promise: Promise) {
+    val level = FieldDiagnosticsMemory.lastLevel
+    FieldDiagnosticsMemory.lastLevel = null
+    if (level == null) {
+      promise.resolve(null)
+    } else {
+      promise.resolve(level)
     }
   }
 

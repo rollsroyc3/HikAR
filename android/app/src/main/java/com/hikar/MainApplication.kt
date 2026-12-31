@@ -36,6 +36,17 @@ class MainApplication : Application(), ReactApplication {
   override fun onCreate() {
     super.onCreate()
     installNativeCrashHandler()
+    registerComponentCallbacks(
+        object : android.content.ComponentCallbacks2 {
+          override fun onTrimMemory(level: Int) {
+            FieldDiagnosticsMemory.lastLevel = level
+          }
+          override fun onConfigurationChanged(newConfig: android.content.res.Configuration) = Unit
+          override fun onLowMemory() {
+            FieldDiagnosticsMemory.lastLevel = android.content.ComponentCallbacks2.TRIM_MEMORY_COMPLETE
+          }
+        },
+    )
     loadReactNative(this)
     ApplicationLifecycleDispatcher.onApplicationCreate(this)
   }
