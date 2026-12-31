@@ -9,6 +9,11 @@ import {
   MAP_POI_SOURCE_ID,
 } from '../src/map/mapPoiLayer';
 import {
+  MAP_POI_IMAGES,
+  mapPoiIconImageExpression,
+  registeredMapPoiIconIds,
+} from '../src/components/map/MapPoiLayer';
+import {
   headingDeltaDeg,
   shouldPublishMapHeading,
 } from '../src/map/mapHeading';
@@ -17,8 +22,6 @@ import {
   publishOrientation,
   resetOrientationSnapshot,
 } from '../src/sensors/orientationStore';
-import { DEFAULT_SETTINGS } from '../src/storage/settings';
-
 const pack = packManager.get('red-river-gorge');
 const user = { latitude: 37.824828, longitude: -83.618233 };
 const categories = defaultEnabledCategories(false);
@@ -39,7 +42,6 @@ function renderMap() {
           headingLive
           pois={pack.pois}
           enabledCategories={categories}
-          maxDistanceMeters={DEFAULT_SETTINGS.maxDistanceMeters}
           carPin={null}
           mapMode="usgs-topo"
           onMapModeChange={() => undefined}
@@ -65,13 +67,7 @@ describe('native map POI layer', () => {
   });
 
   it('builds one FeatureCollection for the filtered pack POIs', () => {
-    const collection = buildMapPoiCollection(
-      pack.pois,
-      categories,
-      pack.pois[0]?.id ?? null,
-      user,
-      DEFAULT_SETTINGS.maxDistanceMeters,
-    );
+    const collection = buildMapPoiCollection(pack.pois, categories, pack.pois[0]?.id ?? null);
     expect(collection.type).toBe('FeatureCollection');
     expect(collection.features.length).toBeGreaterThan(1);
     expect(collection.features.length).toBeLessThanOrEqual(pack.pois.length);
@@ -80,6 +76,33 @@ describe('native map POI layer', () => {
     );
     expect(collection.features.filter((feature) => feature.properties.selected)).toHaveLength(1);
     expect(MAP_POI_SOURCE_ID).toBe('hikar-pois');
+  });
+
+  it('keeps every default-filter RRG pin even when the user is far from the park', () => {
+    const collection = buildMapPoiCollection(pack.pois, categories, null);
+    const expected = pack.pois.filter((poi) => categories.has(poi.category));
+
+    expect(pack.pois).toHaveLength(65);
+    expect(expected.length).toBeGreaterThanOrEqual(60);
+    expect(collection.features).toHaveLength(expected.length);
+    expect(collection.features.map((feature) => feature.id).sort()).toEqual(
+      expected.map((poi) => poi.id).sort(),
+    );
+  });
+
+  it('registers every icon name that the symbol layer reads from feature properties', () => {
+    const registered = registeredMapPoiIconIds();
+    const collection = buildMapPoiCollection(
+      pack.pois,
+      defaultEnabledCategories(true),
+      null,
+    );
+    expect(mapPoiIconImageExpression()).toEqual(['get', 'icon']);
+    expect(registered.sort()).toEqual(Object.keys(MAP_POI_IMAGES).sort());
+    for (const feature of collection.features) {
+      expect(registered).toContain(feature.properties.icon);
+      expect(MAP_POI_IMAGES[feature.properties.icon as keyof typeof MAP_POI_IMAGES]).toBeTruthy();
+    }
   });
 
   it('throttles map heading updates to about 10 Hz and a 1.5 degree step', () => {

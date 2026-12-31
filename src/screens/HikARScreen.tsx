@@ -623,7 +623,6 @@ export function HikARScreen() {
           headingLive={mapOpen}
           pois={pack.pois}
           enabledCategories={enabledCategories}
-          maxDistanceMeters={settings.maxDistanceMeters}
           carPin={carPin}
           mapMode={settings.mapMode}
           focus={mapFocus}

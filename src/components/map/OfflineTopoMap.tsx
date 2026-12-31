@@ -70,7 +70,6 @@ interface OfflineTopoMapProps {
   offlineFabState?: OfflineMapFabState;
   onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
-  maxDistanceMeters?: number | null;
 }
 
 function OfflineTopoMapInner({
@@ -92,7 +91,6 @@ function OfflineTopoMapInner({
   offlineFabState,
   onOpenOfflineMap,
   showPackBounds = false,
-  maxDistanceMeters = null,
 }: OfflineTopoMapProps) {
   noteMapRender('offlineTopoMap');
   const insets = useSafeAreaInsets();
@@ -277,8 +275,6 @@ function OfflineTopoMapInner({
           pois={pois}
           enabledCategories={enabledCategories}
           selectedPoiId={selectedPoi?.id ?? null}
-          user={user}
-          maxDistanceMeters={maxDistanceMeters}
           onSelectPoi={(poi) => {
             ignoreMapPressUntil.current = Date.now() + 350;
             onSelectPoi(poi);

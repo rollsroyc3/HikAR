@@ -1,15 +1,14 @@
 import React, { memo, useMemo } from 'react';
 import { GeoJSONSource, Images, Layer } from '@maplibre/maplibre-react-native';
-import { LatLon, PoiCategory, PointOfInterest } from '../../types';
+import { PoiCategory, PointOfInterest } from '../../types';
 import {
   buildMapPoiCollection,
   MAP_POI_SOURCE_ID,
   mapPoiIconId,
 } from '../../map/mapPoiLayer';
-import { ALL_CATEGORIES } from '../../types';
 import { noteMapRender } from '../../perf/mapRenderStats';
 
-const MAP_POI_IMAGES = {
+export const MAP_POI_IMAGES = {
   [mapPoiIconId('arch')]: require('../../../assets/map-poi/arch.png'),
   [mapPoiIconId('overlook')]: require('../../../assets/map-poi/overlook.png'),
   [mapPoiIconId('trailhead')]: require('../../../assets/map-poi/trailhead.png'),
@@ -25,8 +24,6 @@ interface MapPoiLayerProps {
   pois: PointOfInterest[];
   enabledCategories: Set<PoiCategory>;
   selectedPoiId: string | null;
-  user: LatLon | null;
-  maxDistanceMeters: number | null;
   onSelectPoi: (poi: PointOfInterest) => void;
 }
 
@@ -34,21 +31,12 @@ function MapPoiLayerInner({
   pois,
   enabledCategories,
   selectedPoiId,
-  user,
-  maxDistanceMeters,
   onSelectPoi,
 }: MapPoiLayerProps) {
   noteMapRender('mapPoiLayer');
   const collection = useMemo(
-    () =>
-      buildMapPoiCollection(
-        pois,
-        enabledCategories,
-        selectedPoiId,
-        user,
-        maxDistanceMeters,
-      ),
-    [pois, enabledCategories, selectedPoiId, user, maxDistanceMeters],
+    () => buildMapPoiCollection(pois, enabledCategories, selectedPoiId),
+    [pois, enabledCategories, selectedPoiId],
   );
   const poiById = useMemo(() => {
     const next = new Map<string, PointOfInterest>();
@@ -100,7 +88,7 @@ function MapPoiLayerInner({
           id="hikar-poi-icon"
           type="symbol"
           layout={{
-            'icon-image': ['get', 'icon'],
+            'icon-image': mapPoiIconImageExpression(),
             'icon-size': ['case', ['get', 'selected'], 0.42, 0.32],
             'icon-allow-overlap': true,
             'icon-ignore-placement': true,
@@ -114,5 +102,9 @@ function MapPoiLayerInner({
 export const MapPoiLayer = memo(MapPoiLayerInner);
 
 export function registeredMapPoiIconIds(): string[] {
-  return ALL_CATEGORIES.map((category) => mapPoiIconId(category));
+  return Object.keys(MAP_POI_IMAGES);
+}
+
+export function mapPoiIconImageExpression(): ['get', 'icon'] {
+  return ['get', 'icon'];
 }
