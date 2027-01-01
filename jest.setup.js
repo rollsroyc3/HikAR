@@ -14,6 +14,15 @@ jest.mock('@react-native-community/geolocation', () => ({
   clearWatch: jest.fn(),
 }));
 
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(async () => 'memory://shot.jpg'),
+}));
+
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(async () => false),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
 jest.mock('expo-sensors', () => ({
   DeviceMotion: {
     isAvailableAsync: jest.fn(async () => false),
@@ -55,6 +64,7 @@ jest.mock('@maplibre/maplibre-react-native', () => {
     GeoJSONSource: Passthrough,
     RasterSource: Passthrough,
     Layer: Passthrough,
+    Images: Passthrough,
     OfflineManager: {
       getPacks: jest.fn(async () => []),
       getPack: jest.fn(),
@@ -63,9 +73,24 @@ jest.mock('@maplibre/maplibre-react-native', () => {
       addListener: jest.fn(async () => undefined),
       removeListener: jest.fn(),
       setTileCountLimit: jest.fn(),
+      setProgressEventThrottle: jest.fn(),
     },
   };
 });
+
+jest.mock('expo-file-system', () => ({
+  Paths: { document: { uri: 'file:///tmp/hikar-docs' } },
+  File: class {
+    uri;
+    constructor(...parts) {
+      this.uri = parts
+        .map((part) => (typeof part === 'string' ? part : part?.uri ?? ''))
+        .filter(Boolean)
+        .join('/');
+    }
+    write = jest.fn(async () => undefined);
+  },
+}));
 
 jest.mock('react-native-svg', () => {
   const React = require('react');
@@ -79,5 +104,11 @@ jest.mock('react-native-svg', () => {
     Path: Passthrough,
     Circle: Passthrough,
     Rect: Passthrough,
+    Line: Passthrough,
+    Polyline: Passthrough,
+    Polygon: Passthrough,
+    Defs: Passthrough,
+    LinearGradient: Passthrough,
+    Stop: Passthrough,
   };
 });

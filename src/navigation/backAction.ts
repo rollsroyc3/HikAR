@@ -1,9 +1,12 @@
 export type BackAction =
   | 'close-intro'
   | 'close-align'
+  | 'close-calibrate'
   | 'close-settings'
   | 'close-detail'
   | 'close-cluster'
+  | 'close-preview'
+  | 'close-offline-map'
   | 'clear-map-selection'
   | 'close-map'
   | 'exit';
@@ -15,8 +18,11 @@ export interface BackNavigationState {
   detailOpen: boolean;
   clusterOpen: boolean;
   alignOpen: boolean;
+  calibrateOpen: boolean;
   mapOpen: boolean;
   mapSelectionOpen: boolean;
+  offlineMapOpen?: boolean;
+  previewOpen?: boolean;
 }
 
 export function resolveBackAction(state: BackNavigationState): BackAction {
@@ -29,6 +35,9 @@ export function resolveBackAction(state: BackNavigationState): BackAction {
   if (state.alignOpen) {
     return 'close-align';
   }
+  if (state.calibrateOpen) {
+    return 'close-calibrate';
+  }
   if (state.settingsOpen) {
     return 'close-settings';
   }
@@ -37,6 +46,12 @@ export function resolveBackAction(state: BackNavigationState): BackAction {
   }
   if (state.clusterOpen) {
     return 'close-cluster';
+  }
+  if (state.previewOpen && !state.mapOpen) {
+    return 'close-preview';
+  }
+  if (state.mapOpen && state.offlineMapOpen) {
+    return 'close-offline-map';
   }
   if (state.mapOpen && state.mapSelectionOpen) {
     return 'clear-map-selection';

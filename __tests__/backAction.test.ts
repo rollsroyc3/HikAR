@@ -7,6 +7,7 @@ const bare = {
   detailOpen: false,
   clusterOpen: false,
   alignOpen: false,
+  calibrateOpen: false,
   mapOpen: false,
   mapSelectionOpen: false,
 };
@@ -63,11 +64,32 @@ describe('Android back navigation', () => {
     ).toBe('close-map');
   });
 
+  it('closes the offline map sheet before leaving map view', () => {
+    expect(
+      resolveBackAction({ ...bare, mapOpen: true, offlineMapOpen: true }),
+    ).toBe('close-offline-map');
+    expect(
+      resolveBackAction({
+        ...bare,
+        mapOpen: true,
+        offlineMapOpen: true,
+        settingsOpen: true,
+      }),
+    ).toBe('close-settings');
+  });
+
   it('closes map filters before leaving map view', () => {
     expect(
       resolveBackAction({ ...bare, mapOpen: true, settingsOpen: true }),
     ).toBe('close-settings');
     expect(resolveBackAction({ ...bare, mapOpen: true })).toBe('close-map');
+  });
+
+  it('exits Virtual AR Preview before leaving the camera view', () => {
+    expect(resolveBackAction({ ...bare, previewOpen: true })).toBe('close-preview');
+    expect(
+      resolveBackAction({ ...bare, previewOpen: true, settingsOpen: true }),
+    ).toBe('close-settings');
   });
 
   it('exits only from the bare camera view', () => {

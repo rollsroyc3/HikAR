@@ -16,7 +16,6 @@
   {"id":"lawrenceburg-levee","name":"Lawrenceburg Riverfront Levee","category":"water","latitude":39.086604,"longitude":-84.853605,"notability":4,"note":"Levee walk and picnic shelter on the Lawrenceburg Ohio Riverfront."},
   {"id":"lawrenceburg-trailhead","name":"Lawrenceburg Trailhead","category":"trailhead","latitude":39.087007,"longitude":-84.853205,"notability":3,"note":"Dearborn Trail picnic shelter and riverfront access in Lawrenceburg."},
   {"id":"greendale-trailhead","name":"Greendale Trailhead","category":"trailhead","latitude":39.12162,"longitude":-84.84852,"notability":3,"note":"North end of Dearborn Trails along the Greendale levee near US 50."},
-  {"id":"big-bone-lick","name":"Big Bone Lick","category":"overlook","latitude":38.884237,"longitude":-84.752081,"notability":5,"note":"Distant Kentucky landmark across the Ohio River for long-range bearing checks from Aurora."},
   {"id":"lesko-parking","name":"Lesko Park Parking","category":"parking","latitude":39.0474,"longitude":-84.8942,"notability":3,"note":"Riverfront parking along SR 56 at Lesko Park."},
   {"id":"aurora-trailhead-parking","name":"Aurora Trailhead Parking","category":"parking","latitude":39.06314,"longitude":-84.89504,"notability":3,"note":"Parking at the Aurora Dog Park / Dearborn Trail trailhead."},
   {"id":"city-park-parking","name":"Aurora City Park Parking","category":"parking","latitude":39.0657,"longitude":-84.9022,"notability":2,"note":"Parking at Aurora City Park on Park Ave."},

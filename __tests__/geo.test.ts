@@ -7,7 +7,11 @@ import { createHeadingFilter, OneEuroFilter } from '../src/geo/oneEuro';
 import {
   boxesIntersect,
   declutterMarkers,
+  LABEL_ANCHOR_GAP,
+  LABEL_GAP,
+  LABEL_HEIGHT,
   LaidOutMarker,
+  layoutArOverlay,
   markerBox,
   suppressBlockedLeaders,
 } from '../src/ar/declutter';
@@ -24,7 +28,11 @@ import {
   Vec3,
 } from '../src/geo/orientation';
 import { buildCompassTapeTicks } from '../src/geo/compassTape';
-import { formatElevationDelta } from '../src/geo/units';
+import {
+  elevationSlopeDirection,
+  formatElevationDelta,
+  formatSignedElevationDelta,
+} from '../src/geo/units';
 import { ProjectedPoi } from '../src/types';
 import { applyHeadingOffset, headingOffsetToAlign } from '../src/geo/align';
 import { lookupElevation, resolveElevation } from '../src/geo/dem';
@@ -180,10 +188,21 @@ describe('PackManager', () => {
     const aurora = manager.get('aurora-in-test');
     expect(aurora.manifest.isDevPack).toBe(true);
     expect(aurora.manifest.magneticDeclinationDeg).toBe(-5.8);
-    expect(aurora.pois.length).toBe(48);
-    expect(new Set(aurora.pois.map((poi) => poi.id)).size).toBe(48);
+    expect(aurora.pois.length).toBe(47);
+    expect(new Set(aurora.pois.map((poi) => poi.id)).size).toBe(47);
+    expect(aurora.pois.some((poi) => poi.id === 'big-bone-lick')).toBe(false);
     expect(aurora.pois.some((poi) => poi.id === 'cobb-hill')).toBe(true);
     expect(aurora.pois.some((poi) => poi.id === 'hough-lake')).toBe(true);
+    for (const poi of aurora.pois) {
+      expect(poi.longitude).toBeGreaterThanOrEqual(aurora.manifest.boundingBox.west);
+      expect(poi.longitude).toBeLessThanOrEqual(aurora.manifest.boundingBox.east);
+      expect(poi.latitude).toBeGreaterThanOrEqual(aurora.manifest.boundingBox.south);
+      expect(poi.latitude).toBeLessThanOrEqual(aurora.manifest.boundingBox.north);
+      expect(poi.longitude).toBeGreaterThanOrEqual(aurora.dem.west);
+      expect(poi.longitude).toBeLessThanOrEqual(aurora.dem.east);
+      expect(poi.latitude).toBeGreaterThanOrEqual(aurora.dem.south);
+      expect(poi.latitude).toBeLessThanOrEqual(aurora.dem.north);
+    }
     expect(
       aurora.pois
         .filter((poi) => poi.category === 'business')
@@ -269,10 +288,85 @@ describe('marker decluttering', () => {
     const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
 
     expect(labels).toHaveLength(2);
-    expect(labels.every((marker) => !marker.showLeader || marker.y !== marker.anchorY)).toBe(true);
+    expect(labels.every((marker) => marker.showLeader)).toBe(true);
     expect(clusters).toHaveLength(1);
     expect(clusters[0].clusterItems).toHaveLength(2);
     expect(Math.abs(labels[0].y - labels[1].y)).toBeGreaterThan(30);
+    for (const label of labels) {
+      expect(label.y + LABEL_HEIGHT / 2).toBeLessThanOrEqual(
+        label.anchorY - LABEL_ANCHOR_GAP,
+      );
+    }
+  });
+
+  it('collapses a single overflow landmark into a +1 pill clear of stacked badges', () => {
+    const items = [
+      fakeProjected('hillforest', 200, 300, {
+        poi: { id: 'hillforest', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('veraestau', 206, 306, {
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+      fakeProjected('overflow', 198, 298, {
+        poi: { id: 'overflow', name: 'Overflow Ridge', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 2, note: '' },
+      }),
+    ];
+
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const labels = laidOut.filter((marker) => marker.kind === 'label');
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+    const dots = laidOut.filter((marker) => marker.kind === 'dot');
+
+    expect(labels).toHaveLength(2);
+    expect(dots).toHaveLength(0);
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].clusterItems).toHaveLength(1);
+    expect(clusters[0].clusterItems?.[0].poi.id).toBe('overflow');
+
+    const highestLabelY = Math.min(...labels.map((marker) => marker.y));
+    expect(clusters[0].y).toBeLessThan(highestLabelY);
+    const highestLabel = labels.find((marker) => marker.y === highestLabelY)!;
+    expect(markerBox(highestLabel).top - markerBox(clusters[0]).bottom).toBeGreaterThanOrEqual(
+      LABEL_GAP,
+    );
+    expect(markerBox(highestLabel).bottom - markerBox(highestLabel).top).toBe(LABEL_HEIGHT);
+    for (const label of labels) {
+      expect(boxesIntersect(markerBox(label), markerBox(clusters[0]))).toBe(false);
+    }
+  });
+
+  it('keeps a selected upper badge in place instead of swapping stacked labels', () => {
+    const items = [
+      fakeProjected('hillforest', 200, 300, {
+        poi: { id: 'hillforest', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('veraestau', 206, 306, {
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+    ];
+
+    const before = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const after = declutterMarkers(items, {
+      selectedId: 'veraestau',
+      screenWidth: 390,
+      screenHeight: 844,
+    });
+    const beforeHillforest = before.find((marker) => marker.id === 'hillforest')!;
+    const beforeVeraestau = before.find((marker) => marker.id === 'veraestau')!;
+    const afterHillforest = after.find((marker) => marker.id === 'hillforest')!;
+    const afterVeraestau = after.find((marker) => marker.id === 'veraestau')!;
+
+    expect(beforeHillforest.kind).toBe('label');
+    expect(beforeVeraestau.kind).toBe('label');
+    expect(afterHillforest.y + LABEL_HEIGHT / 2).toBeLessThanOrEqual(
+      afterHillforest.anchorY - LABEL_ANCHOR_GAP,
+    );
+    expect(afterVeraestau.y + LABEL_HEIGHT / 2).toBeLessThanOrEqual(
+      afterVeraestau.anchorY - LABEL_ANCHOR_GAP,
+    );
+    expect(boxesIntersect(markerBox(afterHillforest), markerBox(afterVeraestau))).toBe(
+      false,
+    );
   });
 
   it('hides behind-ridge markers when requested', () => {
@@ -336,9 +430,26 @@ describe('adaptive smoothing', () => {
 });
 
 describe('elevation delta labeling', () => {
-  it('states that the delta is relative to the hiker', () => {
-    expect(formatElevationDelta(-82.6, 'imperial')).toContain('vs. you');
-    expect(formatElevationDelta(-82.6, 'imperial')).toContain('−271 ft');
+  it('formats a signed imperial delta without vs. you copy', () => {
+    expect(formatElevationDelta(-82.6, 'imperial')).toBe('−271 ft');
+    expect(formatSignedElevationDelta(-82.6, 'imperial')).toBe('−271 ft');
+    expect(formatElevationDelta(-82.6, 'imperial')).not.toContain('vs. you');
+  });
+
+  it('classifies up, down, and level slopes in imperial and metric', () => {
+    expect(elevationSlopeDirection(105, 'metric')).toBe('up');
+    expect(formatSignedElevationDelta(105, 'metric')).toBe('+105 m');
+    expect(elevationSlopeDirection(-95, 'metric')).toBe('down');
+    expect(formatSignedElevationDelta(-95, 'metric')).toBe('−95 m');
+    expect(elevationSlopeDirection(1.2, 'metric')).toBe('level');
+    expect(formatSignedElevationDelta(1.2, 'metric')).toBe('0 m');
+
+    expect(elevationSlopeDirection(105, 'imperial')).toBe('up');
+    expect(formatSignedElevationDelta(105.156, 'imperial')).toBe('+345 ft');
+    expect(elevationSlopeDirection(-95.1, 'imperial')).toBe('down');
+    expect(formatSignedElevationDelta(-95.1, 'imperial')).toBe('−312 ft');
+    expect(elevationSlopeDirection(0.4, 'imperial')).toBe('level');
+    expect(formatSignedElevationDelta(0, 'imperial')).toBe('0 ft');
   });
 });
 
@@ -600,6 +711,150 @@ describe('edge indicator layout', () => {
   });
 });
 
+describe('AR overlay merged clusters, chip spacing, and leaders', () => {
+  it('lets on-screen markers keep true bearing x even when edge pills are visible', () => {
+    const items = [
+      fakeProjected('offscreen-left', -20, 280, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 7200,
+      }),
+      fakeProjected('offscreen-right', 410, 280, {
+        edgeSide: 'right',
+        onScreen: false,
+        distanceMeters: 5400,
+      }),
+      fakeProjected('ridge-chip', 36, 300, { visible: false }),
+      fakeProjected('label-near-edge', 70, 250, {
+        poi: { id: 'label-near-edge', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+    ];
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    expect(laidOut.find((marker) => marker.id === 'ridge-chip')?.x).toBe(36);
+    expect(laidOut.find((marker) => marker.id === 'label-near-edge')?.x).toBe(70);
+  });
+
+  it('keeps an in-view badge from drawing over an occupied edge-pill slot while panning', () => {
+    const items = [
+      fakeProjected('raven-rock', -24, 300, {
+        edgeSide: 'left',
+        onScreen: false,
+        distanceMeters: 1450,
+        poi: {
+          id: 'raven-rock',
+          name: 'Raven Rock',
+          category: 'overlook',
+          latitude: 37.8,
+          longitude: -83.6,
+          notability: 5,
+          note: '',
+        },
+      }),
+      fakeProjected('indian-staircase', 72, 300, {
+        poi: {
+          id: 'indian-staircase',
+          name: 'Indian Staircase',
+          category: 'arch',
+          latitude: 37.81,
+          longitude: -83.61,
+          notability: 5,
+          note: '',
+        },
+      }),
+      fakeProjected('center-badge', 200, 300, {
+        poi: {
+          id: 'center-badge',
+          name: 'Center Badge',
+          category: 'overlook',
+          latitude: 37.82,
+          longitude: -83.62,
+          notability: 4,
+          note: '',
+        },
+      }),
+    ];
+    const overlay = layoutArOverlay(items, { screenWidth: 390, screenHeight: 844 });
+    expect(overlay.edges.some((edge) => edge.item.poi.id === 'raven-rock')).toBe(true);
+    expect(overlay.markers.find((marker) => marker.id === 'center-badge')?.x).toBe(200);
+    for (const marker of overlay.markers) {
+      for (const edge of overlay.edges) {
+        expect(boxesIntersect(markerBox(marker), edgeIndicatorBox(edge))).toBe(false);
+      }
+    }
+    const staircase = overlay.markers.find((marker) => marker.id === 'indian-staircase');
+    const staircaseEdge = overlay.edges.find((edge) => edge.item.poi.id === 'indian-staircase');
+    expect(Boolean(staircase) || Boolean(staircaseEdge)).toBe(true);
+  });
+
+  it('merges adjacent +N overflow pills into one cluster', () => {
+    const items = [
+      fakeProjected('hillforest', 200, 300, {
+        poi: { id: 'hillforest', name: 'Hillforest', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 5, note: '' },
+      }),
+      fakeProjected('veraestau', 206, 306, {
+        poi: { id: 'veraestau', name: 'Veraestau', category: 'overlook', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+      fakeProjected('overflow', 198, 298, {
+        poi: { id: 'overflow', name: 'Overflow Ridge', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 2, note: '' },
+      }),
+      ...['c1', 'c2', 'c3', 'c4', 'c5'].map((id, index) =>
+        fakeProjected(id, 188 + index * 4, 340, { visible: false }),
+      ),
+    ];
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+    expect(clusters).toHaveLength(1);
+    expect(clusters[0].clusterItems?.length).toBeGreaterThan(1);
+    const labels = laidOut.filter((marker) => marker.kind === 'label');
+    const chips = laidOut.filter((marker) => marker.kind === 'dot');
+    for (const other of [...labels, ...chips]) {
+      expect(boxesIntersect(markerBox(clusters[0]), markerBox(other))).toBe(false);
+    }
+  });
+
+  it('keeps behind-ridge chips from colliding and folds overflow into +N', () => {
+    const items = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((id, index) =>
+      fakeProjected(id, 170 + index * 10, 320 + (index % 2) * 6, { visible: false }),
+    );
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    const chips = laidOut.filter((marker) => marker.kind === 'dot');
+    const clusters = laidOut.filter((marker) => marker.kind === 'cluster');
+    expect(chips.length).toBeLessThanOrEqual(3);
+    expect(clusters.length).toBeGreaterThanOrEqual(1);
+    for (let i = 0; i < chips.length; i++) {
+      for (let j = i + 1; j < chips.length; j++) {
+        expect(boxesIntersect(markerBox(chips[i]), markerBox(chips[j]))).toBe(false);
+      }
+      for (const cluster of clusters) {
+        expect(boxesIntersect(markerBox(chips[i]), markerBox(cluster))).toBe(false);
+      }
+    }
+  });
+
+  it('always draws a downward leader from each label to its anchor', () => {
+    const items = [
+      fakeProjected('open-label', 240, 520, {
+        poi: { id: 'open-label', name: 'Open Label', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 4, note: '' },
+      }),
+      fakeProjected('raised-label', 250, 120, {
+        poi: { id: 'raised-label', name: 'Raised Label', category: 'trailhead', latitude: 39.08, longitude: -84.85, notability: 3, note: '' },
+      }),
+      fakeProjected('chip', 250, 600, { visible: false }),
+    ];
+    const laidOut = declutterMarkers(items, { screenWidth: 390, screenHeight: 844 });
+    expect(laidOut.filter((marker) => marker.kind !== 'label').every((marker) => !marker.showLeader)).toBe(
+      true,
+    );
+    for (const label of laidOut.filter((marker) => marker.kind === 'label')) {
+      expect(label.showLeader).toBe(true);
+      expect(label.y + LABEL_HEIGHT / 2).toBeLessThanOrEqual(
+        label.anchorY - LABEL_ANCHOR_GAP,
+      );
+      expect(label.x).toBeCloseTo(label.anchorX, 5);
+    }
+  });
+});
+
 describe('behind-ridge chip stacks', () => {
   it('collapses a tight chip tower into a bounded stack and a +N pill', () => {
     const items = ['a', 'b', 'c', 'd', 'e', 'f'].map((id, index) =>
@@ -654,6 +909,90 @@ describe('leader anchor occlusion', () => {
     const near = label('veraestau', 200, 248, box.right + 3, 300, true);
 
     expect(suppressBlockedLeaders([hillforest, near])[1].showLeader).toBe(false);
+  });
+});
+
+describe('above-anchor label slots', () => {
+  const assertAbove = (markers: ReturnType<typeof declutterMarkers>) => {
+    for (const label of markers.filter((marker) => marker.kind === 'label')) {
+      expect(label.y + LABEL_HEIGHT / 2).toBeLessThanOrEqual(
+        label.anchorY - LABEL_ANCHOR_GAP + 0.01,
+      );
+      expect(label.showLeader).toBe(true);
+      expect(label.y).toBeLessThan(label.anchorY);
+    }
+  };
+
+  it('keeps crowded, edge-hit, top-clamped, and expanded labels above their anchors', () => {
+    const crowded = declutterMarkers(
+      [
+        fakeProjected('a', 200, 300, {
+          poi: { id: 'a', name: 'A', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 5, note: '' },
+        }),
+        fakeProjected('b', 206, 304, {
+          poi: { id: 'b', name: 'B', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 4, note: '' },
+        }),
+        fakeProjected('c', 198, 298, {
+          poi: { id: 'c', name: 'C', category: 'trailhead', latitude: 37.8, longitude: -83.6, notability: 2, note: '' },
+        }),
+      ],
+      { screenWidth: 390, screenHeight: 844 },
+    );
+    assertAbove(crowded);
+    const labels = crowded.filter((marker) => marker.kind === 'label');
+    const cluster = crowded.find((marker) => marker.kind === 'cluster');
+    if (cluster && labels.length > 0) {
+      expect(cluster.y).toBeLessThan(Math.min(...labels.map((label) => label.y)));
+    }
+
+    const edgeHit = layoutArOverlay(
+      [
+        fakeProjected('raven-rock', -24, 300, {
+          edgeSide: 'left',
+          onScreen: false,
+          distanceMeters: 1450,
+        }),
+        fakeProjected('indian-staircase', 72, 300, {
+          poi: { id: 'indian-staircase', name: 'Indian Staircase', category: 'arch', latitude: 37.81, longitude: -83.61, notability: 5, note: '' },
+        }),
+      ],
+      { screenWidth: 390, screenHeight: 844 },
+    );
+    assertAbove(edgeHit.markers);
+
+    const top = declutterMarkers(
+      [
+        fakeProjected('high-a', 180, 70, {
+          poi: { id: 'high-a', name: 'High A', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 5, note: '' },
+        }),
+        fakeProjected('high-b', 186, 74, {
+          poi: { id: 'high-b', name: 'High B', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 3, note: '' },
+        }),
+      ],
+      { screenWidth: 390, screenHeight: 844 },
+    );
+    assertAbove(top);
+
+    const expandedId = crowded.find((marker) => marker.kind === 'cluster')?.id;
+    const expanded = declutterMarkers(
+      [
+        fakeProjected('a', 200, 300, {
+          poi: { id: 'a', name: 'A', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 5, note: '' },
+        }),
+        fakeProjected('b', 206, 304, {
+          poi: { id: 'b', name: 'B', category: 'overlook', latitude: 37.8, longitude: -83.6, notability: 4, note: '' },
+        }),
+        fakeProjected('c', 198, 298, {
+          poi: { id: 'c', name: 'C', category: 'trailhead', latitude: 37.8, longitude: -83.6, notability: 2, note: '' },
+        }),
+      ],
+      {
+        screenWidth: 390,
+        screenHeight: 844,
+        expandedClusterId: expandedId,
+      },
+    );
+    assertAbove(expanded);
   });
 });
 

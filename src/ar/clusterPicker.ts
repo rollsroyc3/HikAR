@@ -5,6 +5,7 @@ export interface ClusterPickerRow {
   name: string;
   category: ProjectedPoi['poi']['category'];
   distanceMeters: number;
+  elevationDeltaMeters: number;
   behindRidge: boolean;
   item: ProjectedPoi;
 }
@@ -22,6 +23,7 @@ export function clusterPickerRows(items: ProjectedPoi[]): ClusterPickerRow[] {
       name: item.poi.name,
       category: item.poi.category,
       distanceMeters: item.distanceMeters,
+      elevationDeltaMeters: item.elevationDeltaMeters,
       behindRidge: !item.visible,
       item,
     }));

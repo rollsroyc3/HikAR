@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import {
   clearedMapCameraPadding,
@@ -15,6 +15,8 @@ import {
   NorthCompassIcon,
   RecenterIcon,
 } from '../icons/MapHudIcons';
+import { OfflineMapFab } from './OfflineMapFab';
+import { OfflineMapFabState } from '../../map/offlineMapUi';
 import {
   Camera,
   type CameraRef,
@@ -29,24 +31,31 @@ import {
   PoiCategory,
   PointOfInterest,
 } from '../../types';
-import { buildContours, buildHillshadePolygons } from '../../geo/contours';
-import { destinationPoint } from '../../geo/haversine';
-import { CategoryIcon } from '../icons/CategoryIcon';
+import {
+  cachedOfflineBuffer,
+  cachedPackBounds,
+} from '../../map/terrainCache';
+import { MapReliefLayers } from './MapReliefLayers';
+import {
+  recalledMapCamera,
+  rememberMapCamera,
+} from '../../map/mapCameraStore';
 import { CarPin } from '../../storage/settings';
+import { MapHeadingCone } from './MapHeadingCone';
+import { MapPoiLayer } from './MapPoiLayer';
+import { mapRenderStats, noteMapRender } from '../../perf/mapRenderStats';
 import {
   buildMapStyle,
   MAP_MODES,
   mapAttribution,
   MapMode,
-  showsOfflineTerrain,
 } from '../../map/styles';
-import { paddedOfflineBounds } from '../../map/offlineBounds';
-import { buildPackBoundsGeoJson } from '../../map/packBoundsGeoJson';
 
 interface OfflineTopoMapProps {
   pack: ParkPack;
   user: LatLon | null;
-  headingDeg: number;
+  headingDeg?: number;
+  headingLive?: boolean;
   pois: PointOfInterest[];
   enabledCategories: Set<PoiCategory>;
   carPin: CarPin | null;
@@ -58,16 +67,17 @@ interface OfflineTopoMapProps {
   onClearSelection?: () => void;
   onDropCar: () => void;
   onClearCar: () => void;
-  offlineTopoReady?: boolean;
-  offlineDownloadLabel?: string | null;
-  onDownloadOfflineTopo?: () => void;
+  offlineFabState?: OfflineMapFabState;
+  onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
+  showReliefFallback?: boolean;
 }
 
-export function OfflineTopoMap({
+function OfflineTopoMapInner({
   pack,
   user,
-  headingDeg,
+  headingDeg = 0,
+  headingLive = false,
   pois,
   enabledCategories,
   carPin,
@@ -79,11 +89,12 @@ export function OfflineTopoMap({
   onClearSelection,
   onDropCar,
   onClearCar,
-  offlineTopoReady = false,
-  offlineDownloadLabel = null,
-  onDownloadOfflineTopo,
+  offlineFabState,
+  onOpenOfflineMap,
   showPackBounds = false,
+  showReliefFallback = false,
 }: OfflineTopoMapProps) {
+  noteMapRender('offlineTopoMap');
   const insets = useSafeAreaInsets();
   const { height: viewportHeight } = useWindowDimensions();
   const hud = mapHudLayout(insets);
@@ -94,62 +105,31 @@ export function OfflineTopoMap({
   const cameraRef = useRef<CameraRef>(null);
   const hadSelectionRef = useRef(false);
   const ignoreMapPressUntil = useRef(0);
-  const mapCenterRef = useRef<[number, number]>([
-    (focus ?? user ?? pack.manifest.center).longitude,
-    (focus ?? user ?? pack.manifest.center).latitude,
-  ]);
-  const [bearingDeg, setBearingDeg] = useState(0);
+  const savedCamera = focus ? null : recalledMapCamera(pack.manifest.id);
+  const mapCenterRef = useRef<[number, number]>(
+    savedCamera?.center ?? [
+      (focus ?? user ?? pack.manifest.center).longitude,
+      (focus ?? user ?? pack.manifest.center).latitude,
+    ],
+  );
+  const [bearingDeg, setBearingDeg] = useState(savedCamera?.bearing ?? 0);
   const [focusedOnCar, setFocusedOnCar] = useState(false);
-  const renderCachedTopo =
-    offlineTopoReady && (mapMode === 'offline-topo' || mapMode === 'usgs-topo');
-  const mapStyle = useMemo(
-    () => buildMapStyle(renderCachedTopo ? 'usgs-topo' : mapMode),
-    [mapMode, renderCachedTopo],
-  );
-  const hillshade = useMemo(() => buildHillshadePolygons(pack.dem), [pack.dem]);
-  const contours = useMemo(
-    () => buildContours(pack.dem, pack.map.contourIntervalMeters),
-    [pack.dem, pack.map.contourIntervalMeters],
-  );
-  const packBoundsGeoJson = useMemo(
-    () => buildPackBoundsGeoJson(pack.manifest.boundingBox),
-    [pack.manifest.boundingBox],
-  );
-  const offlineBufferGeoJson = useMemo(
-    () => buildPackBoundsGeoJson(paddedOfflineBounds(pack)),
-    [pack],
-  );
-  const viewCone = useMemo(() => {
-    if (!user) {
-      return null;
-    }
-    const left = destinationPoint(user, 900, headingDeg - 28);
-    const right = destinationPoint(user, 900, headingDeg + 28);
-    return {
-      type: 'FeatureCollection' as const,
-      features: [
-        {
-          type: 'Feature' as const,
-          properties: {},
-          geometry: {
-            type: 'Polygon' as const,
-            coordinates: [
-              [
-                [user.longitude, user.latitude],
-                [left.longitude, left.latitude],
-                [right.longitude, right.latitude],
-                [user.longitude, user.latitude],
-              ],
-            ],
-          },
-        },
-      ],
-    };
-  }, [user, headingDeg]);
-
+  const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
+  const packBoundsGeoJson = useMemo(() => cachedPackBounds(pack), [pack]);
+  const offlineBufferGeoJson = useMemo(() => cachedOfflineBuffer(pack), [pack]);
   const center = focus ?? user ?? pack.manifest.center;
-  const offlineTerrain = showsOfflineTerrain(mapMode) && !renderCachedTopo;
-  const visiblePois = pois.filter((poi) => enabledCategories.has(poi.category));
+  const mapZoomRef = useRef(savedCamera?.zoom ?? pack.manifest.map.defaultZoom);
+  const mapBearingRef = useRef(savedCamera?.bearing ?? 0);
+
+  useEffect(() => {
+    return () => {
+      rememberMapCamera(pack.manifest.id, {
+        center: mapCenterRef.current,
+        zoom: mapZoomRef.current,
+        bearing: mapBearingRef.current,
+      });
+    };
+  }, [pack.manifest.id]);
 
   useEffect(() => {
     if (!selectedPoi) {
@@ -177,6 +157,21 @@ export function OfflineTopoMap({
       setFocusedOnCar(false);
     }
   }, [carPin]);
+
+  useEffect(() => {
+    if (typeof __DEV__ === 'undefined' || !__DEV__) {
+      return;
+    }
+    const timer = setInterval(() => {
+      console.log(
+        `[HikAR] map renders/s map=${mapRenderStats.offlineTopoMap} pois=${mapRenderStats.mapPoiLayer} cone=${mapRenderStats.mapHeadingCone}`,
+      );
+      mapRenderStats.offlineTopoMap = 0;
+      mapRenderStats.mapPoiLayer = 0;
+      mapRenderStats.mapHeadingCone = 0;
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const moveCamera = (
     center: [number, number],
@@ -213,6 +208,10 @@ export function OfflineTopoMap({
         style={styles.map}
         mapStyle={mapStyle}
         compass={false}
+        logo
+        attribution
+        logoPosition={hud.logoPosition}
+        attributionPosition={hud.attributionPosition}
         onPress={() => {
           if (Date.now() < ignoreMapPressUntil.current) {
             return;
@@ -220,18 +219,29 @@ export function OfflineTopoMap({
           onClearSelection?.();
         }}
         onRegionIsChanging={(event) => {
-          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          const bearing = normalizeMapBearing(event.nativeEvent.bearing);
+          setBearingDeg(bearing);
+          mapBearingRef.current = bearing;
+          mapZoomRef.current = event.nativeEvent.zoom;
           mapCenterRef.current = [
             event.nativeEvent.center[0],
             event.nativeEvent.center[1],
           ];
         }}
         onRegionDidChange={(event) => {
-          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          const bearing = normalizeMapBearing(event.nativeEvent.bearing);
+          setBearingDeg(bearing);
+          mapBearingRef.current = bearing;
+          mapZoomRef.current = event.nativeEvent.zoom;
           mapCenterRef.current = [
             event.nativeEvent.center[0],
             event.nativeEvent.center[1],
           ];
+          rememberMapCamera(pack.manifest.id, {
+            center: mapCenterRef.current,
+            zoom: mapZoomRef.current,
+            bearing: mapBearingRef.current,
+          });
           if (event.nativeEvent.userInteraction) {
             setFocusedOnCar(false);
           }
@@ -240,28 +250,12 @@ export function OfflineTopoMap({
         <Camera
           ref={cameraRef}
           initialViewState={{
-            center: [center.longitude, center.latitude],
-            zoom: pack.manifest.map.defaultZoom,
+            center: savedCamera?.center ?? [center.longitude, center.latitude],
+            zoom: savedCamera?.zoom ?? pack.manifest.map.defaultZoom,
+            bearing: savedCamera?.bearing ?? 0,
           }}
         />
-        {offlineTerrain && (
-          <>
-            <GeoJSONSource id="hillshade" data={hillshade}>
-              <Layer
-                id="hillshade-fill"
-                type="fill"
-                paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
-              />
-            </GeoJSONSource>
-            <GeoJSONSource id="contours" data={contours}>
-              <Layer
-                id="contour-lines"
-                type="line"
-                paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
-              />
-            </GeoJSONSource>
-          </>
-        )}
+        {showReliefFallback ? <MapReliefLayers pack={pack} /> : null}
         {showPackBounds && (
           <>
             <GeoJSONSource id="offline-topo-buffer" data={offlineBufferGeoJson}>
@@ -288,37 +282,16 @@ export function OfflineTopoMap({
             </GeoJSONSource>
           </>
         )}
-        {viewCone && (
-          <GeoJSONSource id="view-cone" data={viewCone}>
-            <Layer
-              id="view-cone-fill"
-              type="fill"
-              paint={{ 'fill-color': '#F0B429', 'fill-opacity': 0.22 }}
-            />
-          </GeoJSONSource>
-        )}
-        {visiblePois.map((poi) => {
-          const selected = selectedPoi?.id === poi.id;
-          return (
-            <Marker
-              key={poi.id}
-              id={poi.id}
-              lngLat={[poi.longitude, poi.latitude]}
-              anchor="center"
-              onPress={() => {
-                ignoreMapPressUntil.current = Date.now() + 350;
-                onSelectPoi(poi);
-              }}
-            >
-              <View style={styles.markerWrap}>
-                <View style={[styles.pin, selected && styles.pinSelected]}>
-                  {selected && <View style={styles.pinHalo} />}
-                  <CategoryIcon category={poi.category} size={selected ? 18 : 14} />
-                </View>
-              </View>
-            </Marker>
-          );
-        })}
+        <MapHeadingCone user={user} live={headingLive} fallbackHeadingDeg={headingDeg} />
+        <MapPoiLayer
+          pois={pois}
+          enabledCategories={enabledCategories}
+          selectedPoiId={selectedPoi?.id ?? null}
+          onSelectPoi={(poi) => {
+            ignoreMapPressUntil.current = Date.now() + 350;
+            onSelectPoi(poi);
+          }}
+        />
         {user && (
           <Marker id="user" lngLat={[user.longitude, user.latitude]}>
             <View style={styles.userDot} />
@@ -401,23 +374,19 @@ export function OfflineTopoMap({
             <Text style={styles.clearChipText}>Clear</Text>
           </Pressable>
         )}
+        {offlineFabState && onOpenOfflineMap && (
+          <OfflineMapFab state={offlineFabState} onPress={onOpenOfflineMap} />
+        )}
       </View>
 
-      {offlineDownloadLabel && onDownloadOfflineTopo && (
-        <Pressable
-          style={[styles.downloadPill, { top: hud.railTop }]}
-          onPress={onDownloadOfflineTopo}
-        >
-          <Text style={styles.downloadPillText}>{offlineDownloadLabel}</Text>
-        </Pressable>
-      )}
-
       <Text style={[styles.attrib, { bottom: hud.attributionBottom }]}>
-        {mapAttribution(renderCachedTopo ? 'usgs-topo' : mapMode, pack.map.attribution)}
+        {mapAttribution(mapMode, pack.map.attribution)}
       </Text>
     </View>
   );
 }
+
+export const OfflineTopoMap = memo(OfflineTopoMapInner);
 
 const styles = StyleSheet.create({
   container: {
@@ -542,21 +511,6 @@ const styles = StyleSheet.create({
   },
   modeTextOn: {
     color: '#1a1404',
-  },
-  downloadPill: {
-    position: 'absolute',
-    left: 72,
-    right: 72,
-    alignItems: 'center',
-    backgroundColor: 'rgba(10,12,10,0.82)',
-    borderRadius: 999,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-  },
-  downloadPillText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 12,
   },
   attrib: {
     position: 'absolute',

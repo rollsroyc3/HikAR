@@ -1,10 +1,11 @@
 import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ProjectedPoi, UnitsSystem } from '../../types';
-import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { formatDistance } from '../../geo/units';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { CATEGORY_COLORS } from '../../types';
-import { LaidOutMarker } from '../../ar/declutter';
+import { LABEL_HEIGHT, LaidOutMarker } from '../../ar/declutter';
 
 interface PoiBadgeProps {
   layout: LaidOutMarker;
@@ -62,27 +63,25 @@ export function PoiBadge({
 
   return (
     <>
-      {layout.showLeader ? (
-        <View
-          pointerEvents="none"
-          style={[
-            styles.anchor,
-            {
-              left: layout.anchorX - 3,
-              top: layout.anchorY - 3,
-              backgroundColor: CATEGORY_COLORS[item.poi.category],
-              opacity: dimmed ? 0.35 : 0.9,
-            },
-          ]}
-        />
-      ) : null}
+      <View
+        pointerEvents="none"
+        style={[
+          styles.anchor,
+          {
+            left: layout.anchorX - 3,
+            top: layout.anchorY - 3,
+            backgroundColor: CATEGORY_COLORS[item.poi.category],
+            opacity: dimmed ? 0.35 : 0.9,
+          },
+        ]}
+      />
       <Pressable
         onPress={() => onPress(item)}
         style={[
           styles.badge,
           {
             left: layout.x - 84,
-            top: layout.y - 20,
+            top: layout.y - LABEL_HEIGHT / 2,
             opacity: dimmed ? 0.42 : 1,
           },
           selected && styles.badgeSelected,
@@ -93,10 +92,16 @@ export function PoiBadge({
           <Text style={styles.name} numberOfLines={1}>
             {item.poi.name}
           </Text>
-          <Text style={styles.meta}>
-            {formatDistance(item.distanceMeters, units)} ·{' '}
-            {formatElevationDelta(item.elevationDeltaMeters, units)}
-          </Text>
+          <View style={styles.metaRow}>
+            <Text style={styles.meta}>
+              {formatDistance(item.distanceMeters, units)}
+              {' · '}
+            </Text>
+            <ElevationDeltaBadge
+              deltaMeters={item.elevationDeltaMeters}
+              units={units}
+            />
+          </View>
         </View>
       </Pressable>
     </>
@@ -111,6 +116,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: LABEL_HEIGHT,
     paddingHorizontal: 10,
     paddingVertical: 7,
     borderRadius: 14,
@@ -132,10 +138,14 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 1,
+  },
   meta: {
     color: 'rgba(255,255,255,0.72)',
     fontSize: 11,
-    marginTop: 1,
   },
   chipWrap: {
     position: 'absolute',
@@ -166,20 +176,19 @@ const styles = StyleSheet.create({
 });
 
 export function MarkerLeader({ layout }: { layout: LaidOutMarker }) {
-  if (!layout.showLeader) {
+  if (!layout.showLeader || layout.kind !== 'label') {
     return null;
   }
-  const labelOffset = layout.kind === 'label' ? 20 : 0;
-  const endY = layout.y + (layout.y >= layout.anchorY ? -labelOffset : labelOffset);
+  const labelBottomY = layout.y + LABEL_HEIGHT / 2;
   return (
     <View
       pointerEvents="none"
       style={{
         position: 'absolute',
         left: layout.anchorX,
-        top: Math.min(endY, layout.anchorY),
+        top: Math.min(labelBottomY, layout.anchorY),
         width: 1,
-        height: Math.abs(layout.anchorY - endY),
+        height: Math.max(0, layout.anchorY - labelBottomY),
         backgroundColor: 'rgba(255,255,255,0.55)',
         zIndex: 0,
       }}

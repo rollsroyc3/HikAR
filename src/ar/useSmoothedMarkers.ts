@@ -12,10 +12,24 @@ interface MarkerFilter {
   rawY: number;
 }
 
-export function useSmoothedMarkers(items: ProjectedPoi[]): ProjectedPoi[] {
+export function useSmoothedMarkers(
+  items: ProjectedPoi[],
+  paused = false,
+): ProjectedPoi[] {
   const filters = useRef(new Map<string, MarkerFilter>());
+  const frozen = useRef(items);
+  const wasPaused = useRef(paused);
 
   return useMemo(() => {
+    if (paused) {
+      wasPaused.current = true;
+      return frozen.current;
+    }
+    if (wasPaused.current) {
+      filters.current.clear();
+      wasPaused.current = false;
+    }
+
     const now = Date.now();
     const seen = new Set<string>();
     const smoothed = items.map((item) => {
@@ -54,6 +68,7 @@ export function useSmoothedMarkers(items: ProjectedPoi[]): ProjectedPoi[] {
         filters.current.delete(id);
       }
     }
+    frozen.current = smoothed;
     return smoothed;
-  }, [items]);
+  }, [items, paused]);
 }

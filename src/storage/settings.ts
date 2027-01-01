@@ -1,20 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ALL_CATEGORIES, PoiCategory, UnitsSystem } from '../types';
 import { defaultEnabledCategories } from '../ar/selectPois';
-import { isMapMode, MapMode } from '../map/styles';
+import { MapMode, normalizeMapMode } from '../map/styles';
 
 const SETTINGS_KEY = 'hikar.settings.v1';
 const ALIGN_KEY = 'hikar.alignOffset.v1';
 const CAR_KEY = 'hikar.carPin.v1';
+const OFFLINE_UPDATED_KEY = 'hikar.offlineTopoUpdated.v1';
 
 export interface AppSettings {
   units: UnitsSystem;
   maxDistanceMeters: number;
   enabledCategories: PoiCategory[];
   developerMode: boolean;
+  fieldLogs: boolean;
   mockLocation: boolean;
   showDebug: boolean;
   showPackBounds: boolean;
+  showSunMoonPath: boolean;
   enableDevPacks: boolean;
   packSelection: 'auto' | string;
   hideBehindRidge: boolean;
@@ -26,14 +29,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   units: 'imperial',
   maxDistanceMeters: 12875,
   enabledCategories: Array.from(defaultEnabledCategories(false)),
-  developerMode: false,
+  developerMode: true,
+  fieldLogs: true,
   mockLocation: false,
   showDebug: false,
   showPackBounds: false,
+  showSunMoonPath: false,
   enableDevPacks: false,
   packSelection: 'auto',
   hideBehindRidge: true,
-  mapMode: 'offline-topo',
+  mapMode: 'usgs-topo',
   hasCompletedOnboarding: false,
 };
 
@@ -63,12 +68,14 @@ export async function loadSettings(): Promise<AppSettings> {
         }
         return enabled;
       })(),
+      fieldLogs: parsed.fieldLogs ?? true,
       mockLocation: Boolean(parsed.developerMode && parsed.mockLocation),
       showDebug: Boolean(parsed.developerMode && parsed.showDebug),
       showPackBounds: Boolean(parsed.developerMode && parsed.showPackBounds),
+      showSunMoonPath: Boolean(parsed.developerMode && parsed.showSunMoonPath),
       enableDevPacks: Boolean(parsed.developerMode && parsed.enableDevPacks),
       packSelection: parsed.packSelection ?? 'auto',
-      mapMode: isMapMode(parsed.mapMode) ? parsed.mapMode : DEFAULT_SETTINGS.mapMode,
+      mapMode: normalizeMapMode(parsed.mapMode ?? DEFAULT_SETTINGS.mapMode),
       // Installs that already saved settings before onboarding existed should
       // not be blocked; fresh installs have no saved blob and stay false.
       hasCompletedOnboarding:
@@ -119,4 +126,30 @@ export async function saveCarPin(pin: CarPin | null): Promise<void> {
     return;
   }
   await AsyncStorage.setItem(CAR_KEY, JSON.stringify(pin));
+}
+
+export async function loadOfflineTopoUpdatedAt(): Promise<Record<string, number>> {
+  try {
+    const raw = await AsyncStorage.getItem(OFFLINE_UPDATED_KEY);
+    if (!raw) {
+      return {};
+    }
+    const parsed = JSON.parse(raw) as Record<string, number>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export async function saveOfflineTopoUpdatedAt(
+  packId: string,
+  updatedAt: number | null,
+): Promise<void> {
+  const current = await loadOfflineTopoUpdatedAt();
+  if (updatedAt == null) {
+    delete current[packId];
+  } else {
+    current[packId] = updatedAt;
+  }
+  await AsyncStorage.setItem(OFFLINE_UPDATED_KEY, JSON.stringify(current));
 }

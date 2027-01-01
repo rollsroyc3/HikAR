@@ -1,6 +1,10 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Animated,
+  Dimensions,
+  Keyboard,
+  Linking,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +19,10 @@ import Slider from '@react-native-community/slider';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { bottomOverlayPadding } from '../../layout/safeArea';
 import {
+  filterDrawerHeight,
+  filterDrawerKeyboardLift,
+} from '../../layout/filterDrawer';
+import {
   ALL_CATEGORIES,
   CATEGORY_LABELS,
   ElevationGrid,
@@ -23,19 +31,30 @@ import {
   PoiCategory,
   PointOfInterest,
 } from '../../types';
-import { formatDistance, formatElevationDelta } from '../../geo/units';
+import { formatDistance } from '../../geo/units';
 import { resolveElevation, usesRidgeElevation } from '../../geo/dem';
 import { checkLineOfSight } from '../../geo/los';
 import { CategoryIcon } from '../icons/CategoryIcon';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { AppSettings } from '../../storage/settings';
 import {
   countLandmarks,
   formatLandmarkRangeSummary,
 } from '../../ar/landmarkCounts';
 import { defaultEnabledCategories } from '../../ar/selectPois';
-import { filterNearbyByQuery } from '../../ar/nearbySearch';
+import {
+  buildNearbyListModel,
+  nearbyTabCount,
+} from '../../ar/nearbySearch';
 import { estimateOfflineTopo, formatCacheSize } from '../../map/offlineBounds';
 import { OfflineCacheRecord } from '../../services/offlineMaps';
+import {
+  buildFeedbackFormUrl,
+  formatFeedbackAppInfo,
+  formatFeedbackCoords,
+} from '../../utils/feedback';
+import { markTabSwitch } from '../../perf/tabSwitchTiming';
+import { FieldLogSettings } from '../../diagnostics/FieldLogSettings';
 
 interface NearbyItem extends PointOfInterest {
   distanceMeters: number;
@@ -54,6 +73,7 @@ interface FilterSettingsSheetProps {
   pois: PointOfInterest[];
   dem: ElevationGrid;
   user: LatLon | null;
+  liveUser?: LatLon | null;
   userElevationM: number;
   packName: string;
   packVersion: string;
@@ -75,13 +95,14 @@ type DrawerTab = 'filters' | 'nearby' | 'settings';
 
 const DISTANCE_PRESETS = [1609, 4828, 12875, 24140];
 
-export function FilterSettingsSheet({
+function FilterSettingsSheetInner({
   visible,
   settings,
   nearby,
   pois,
   dem,
   user,
+  liveUser = null,
   userElevationM,
   packName,
   packVersion,
@@ -104,27 +125,84 @@ export function FilterSettingsSheet({
     onClose,
   });
   const [tab, setTab] = useState<DrawerTab>('filters');
+  const [contentTab, setContentTab] = useState<DrawerTab>('filters');
   const [query, setQuery] = useState('');
+  const [windowSize, setWindowSize] = useState(() => Dimensions.get('window'));
+  const [screenHeight, setScreenHeight] = useState(
+    () => Dimensions.get('screen').height,
+  );
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
 
   useEffect(() => {
     if (visible) {
       setTab('filters');
+      setContentTab('filters');
       setQuery('');
     }
   }, [visible]);
 
-  const enabled = new Set(settings.enabledCategories);
-  const counts = countLandmarks({
-    pois,
-    user,
-    userElevationM,
-    dem,
-    maxDistanceMeters: settings.maxDistanceMeters,
-    enabledCategories: enabled,
-    hideBehindRidge: settings.hideBehindRidge,
-  });
+  useEffect(() => {
+    const dimensionSub = Dimensions.addEventListener('change', ({ window, screen }) => {
+      setWindowSize(window);
+      setScreenHeight(screen.height);
+    });
+    const showEvent = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEvent = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const showSub = Keyboard.addListener(showEvent, (event) => {
+      setKeyboardHeight(event.endCoordinates.height);
+    });
+    const hideSub = Keyboard.addListener(hideEvent, () => {
+      setKeyboardHeight(0);
+    });
+    return () => {
+      dimensionSub.remove();
+      showSub.remove();
+      hideSub.remove();
+    };
+  }, []);
+
+  const enabled = useMemo(
+    () => new Set(settings.enabledCategories),
+    [settings.enabledCategories],
+  );
+  const sheetActive = visible || sheet.mounted;
+  const counts = useMemo(
+    () =>
+      sheetActive
+        ? countLandmarks({
+            pois,
+            user,
+            userElevationM,
+            dem,
+            maxDistanceMeters: settings.maxDistanceMeters,
+            enabledCategories: enabled,
+            hideBehindRidge: settings.hideBehindRidge,
+          })
+        : countLandmarks({
+            pois: [],
+            user,
+            userElevationM,
+            dem,
+            maxDistanceMeters: settings.maxDistanceMeters,
+            enabledCategories: enabled,
+            hideBehindRidge: settings.hideBehindRidge,
+          }),
+    [
+      sheetActive,
+      pois,
+      user,
+      userElevationM,
+      dem,
+      settings.maxDistanceMeters,
+      enabled,
+      settings.hideBehindRidge,
+    ],
+  );
 
   const nearbyRows = useMemo(() => {
+    if (!sheetActive) {
+      return [];
+    }
     return nearby.map((poi) => {
       const elevationMeters = resolveElevation(
         dem,
@@ -141,9 +219,33 @@ export function FilterSettingsSheet({
         behindRidge,
       };
     });
-  }, [nearby, dem, user, userElevationM]);
+  }, [sheetActive, nearby, dem, user, userElevationM]);
 
-  const visibleNearby = filterNearbyByQuery(nearbyRows, query);
+  const nearbyModel = useMemo(
+    () => buildNearbyListModel(nearbyRows, query, settings.hideBehindRidge),
+    [nearbyRows, query, settings.hideBehindRidge],
+  );
+  const drawerHeight = filterDrawerHeight({
+    windowHeight: windowSize.height,
+    screenHeight,
+    keyboardHeight,
+    topInset: insets.top,
+  });
+  const keyboardLift = filterDrawerKeyboardLift({
+    windowHeight: windowSize.height,
+    screenHeight,
+    keyboardHeight,
+  });
+  const sheetBottomPad =
+    keyboardLift > 0 ? 12 : bottomOverlayPadding(insets.bottom, 16);
+
+  const selectTab = useCallback((id: DrawerTab) => {
+    markTabSwitch(`drawer tab ${id}`);
+    setTab(id);
+    requestAnimationFrame(() => {
+      setContentTab(id);
+    });
+  }, []);
 
   if (!sheet.mounted) {
     return null;
@@ -160,7 +262,10 @@ export function FilterSettingsSheet({
   };
 
   return (
-    <View style={styles.overlay} pointerEvents="box-none">
+    <View
+      style={[styles.overlay, keyboardLift > 0 && { paddingBottom: keyboardLift }]}
+      pointerEvents="box-none"
+    >
       <Animated.View
         style={[
           styles.backdrop,
@@ -178,7 +283,8 @@ export function FilterSettingsSheet({
         style={[
           styles.sheet,
           {
-            paddingBottom: bottomOverlayPadding(insets.bottom, 16),
+            height: drawerHeight,
+            paddingBottom: sheetBottomPad,
             transform: [{ translateY: sheet.translateY }],
           },
         ]}
@@ -190,7 +296,7 @@ export function FilterSettingsSheet({
               {(
                 [
                   ['filters', 'Filters'],
-                  ['nearby', `Nearby (${nearby.length})`],
+                  ['nearby', `Nearby (${nearbyTabCount(nearby.length)})`],
                   ['settings', 'Settings'],
                 ] as Array<[DrawerTab, string]>
               ).map(([id, label]) => {
@@ -198,10 +304,20 @@ export function FilterSettingsSheet({
                 return (
                   <Pressable
                     key={id}
-                    onPress={() => setTab(id)}
-                    style={[styles.tab, active && styles.tabOn]}
+                    onPress={() => selectTab(id)}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      (active || pressed) && styles.tabOn,
+                    ]}
                   >
-                    <Text style={[styles.tabText, active && styles.tabTextOn]}>{label}</Text>
+                    <Text
+                      style={[
+                        styles.tabText,
+                        active && styles.tabTextOn,
+                      ]}
+                    >
+                      {label}
+                    </Text>
                   </Pressable>
                 );
               })}
@@ -212,8 +328,10 @@ export function FilterSettingsSheet({
           </View>
         </View>
 
-        {tab === 'filters' && (
+        {contentTab === 'filters' && (
+        <View style={styles.tabPane}>
           <ScrollView
+            style={styles.tabBody}
             contentContainerStyle={styles.content}
             keyboardShouldPersistTaps="handled"
           >
@@ -337,9 +455,11 @@ export function FilterSettingsSheet({
               })}
             </View>
           </ScrollView>
+        </View>
         )}
 
-        {tab === 'nearby' && (
+        {contentTab === 'nearby' && (
+        <View style={styles.tabPane}>
           <View style={styles.nearbyPane}>
             <View style={styles.searchWrap}>
               <TextInput
@@ -348,6 +468,8 @@ export function FilterSettingsSheet({
                 placeholder="Search landmarks…"
                 placeholderTextColor="rgba(255,255,255,0.38)"
                 style={styles.searchInput}
+                autoCorrect={false}
+                autoCapitalize="none"
               />
               {query.length > 0 && (
                 <Pressable onPress={() => setQuery('')} style={styles.searchClear}>
@@ -355,41 +477,78 @@ export function FilterSettingsSheet({
                 </Pressable>
               )}
             </View>
-            <ScrollView contentContainerStyle={styles.content}>
-              {visibleNearby.length === 0 ? (
+            <ScrollView
+              style={styles.tabBody}
+              contentContainerStyle={styles.content}
+              keyboardShouldPersistTaps="handled"
+            >
+              {nearbyModel.matchCount === 0 ? (
                 <Text style={styles.emptyNearby}>
                   {user
                     ? 'No matching landmarks in range.'
                     : 'Waiting for a location fix to list nearby landmarks.'}
                 </Text>
-              ) : (
-                visibleNearby.map((poi) => (
-                  <Pressable
-                    key={poi.id}
-                    style={styles.nearbyRow}
-                    onPress={() => onSelectPoi(poi)}
-                  >
-                    <CategoryIcon category={poi.category} size={16} />
-                    <View style={styles.nearbyCopy}>
-                      <Text style={styles.nearbyName}>{poi.name}</Text>
-                      <Text style={styles.nearbyMeta}>
-                        {formatDistance(poi.distanceMeters, settings.units)}
-                        {' · '}
-                        {formatElevationDelta(poi.elevationDeltaMeters, settings.units)}
+              ) : nearbyModel.grouped ? (
+                <>
+                  <Text style={styles.nearbySection}>
+                    In sight ({nearbyModel.inSightCount})
+                  </Text>
+                  {nearbyModel.inSight.length === 0 ? (
+                    <Text style={styles.emptyNearby}>
+                      {query.trim()
+                        ? 'No in-sight matches for this search.'
+                        : 'No in-sight landmarks in range.'}
+                    </Text>
+                  ) : (
+                    nearbyModel.inSight.map((poi) => (
+                      <NearbyRow
+                        key={poi.id}
+                        poi={poi}
+                        units={settings.units}
+                        onPress={() => onSelectPoi(poi)}
+                      />
+                    ))
+                  )}
+                  {nearbyModel.behindRidgeCount > 0 && (
+                    <>
+                      <Text style={styles.nearbySectionMuted}>
+                        Behind ridges ({nearbyModel.behindRidgeCount})
                       </Text>
-                    </View>
-                    {poi.behindRidge && (
-                      <Text style={styles.behindTag}>Behind ridge</Text>
-                    )}
-                  </Pressable>
+                      {nearbyModel.behindRidge.map((poi) => (
+                        <NearbyRow
+                          key={poi.id}
+                          poi={poi}
+                          units={settings.units}
+                          muted
+                          onPress={() => onSelectPoi(poi)}
+                        />
+                      ))}
+                    </>
+                  )}
+                </>
+              ) : (
+                nearbyModel.unified.map((poi) => (
+                  <NearbyRow
+                    key={poi.id}
+                    poi={poi}
+                    units={settings.units}
+                    muted={poi.behindRidge}
+                    onPress={() => onSelectPoi(poi)}
+                  />
                 ))
               )}
             </ScrollView>
           </View>
+        </View>
         )}
 
-        {tab === 'settings' && (
-          <ScrollView contentContainerStyle={styles.content}>
+        {contentTab === 'settings' && (
+        <View style={styles.tabPane}>
+          <ScrollView
+            style={styles.tabBody}
+            contentContainerStyle={styles.content}
+            keyboardShouldPersistTaps="handled"
+          >
             <Text style={styles.section}>Park packs & offline maps</Text>
             <Text style={styles.packMeta}>
               {packName} · v{packVersion} · bundled, works without cell service
@@ -407,7 +566,7 @@ export function FilterSettingsSheet({
                   {phase === 'ready' ? (
                     <View style={styles.offlineRow}>
                       <Text style={styles.offlineReady}>
-                        Offline topo ready · {formatCacheSize(record?.bytes ?? 0)}
+                        Offline map ready · {formatCacheSize(record?.bytes ?? 0)}
                       </Text>
                       <Pressable onPress={() => onRemoveTopo(pack.manifest.id)}>
                         <Text style={styles.offlineAction}>Remove</Text>
@@ -440,7 +599,7 @@ export function FilterSettingsSheet({
                         onPress={() => onDownloadTopo(pack)}
                       >
                         <Text style={styles.offlineButtonText}>
-                          {phase === 'error' ? 'Retry offline topo' : 'Download offline topo'} · ~
+                          {phase === 'error' ? 'Retry offline map' : 'Download Topo + Satellite'} · ~
                           {estimate.estimatedMb} MB
                         </Text>
                       </Pressable>
@@ -488,6 +647,35 @@ export function FilterSettingsSheet({
               <Text style={styles.alignText}>How HikAR works</Text>
             </Pressable>
 
+            <Text style={styles.section}>Feedback</Text>
+            <Pressable
+              style={styles.alignButton}
+              onPress={() => {
+                Linking.openURL(
+                  buildFeedbackFormUrl({
+                    type: 'Bug report',
+                    appInfo: formatFeedbackAppInfo(packName, Platform.OS),
+                  }),
+                ).catch(() => undefined);
+              }}
+            >
+              <Text style={styles.alignText}>Report a bug or request a feature</Text>
+            </Pressable>
+            <Pressable
+              style={styles.alignButton}
+              onPress={() => {
+                Linking.openURL(
+                  buildFeedbackFormUrl({
+                    type: 'Missing landmark (POI)',
+                    coords: formatFeedbackCoords(liveUser ?? user),
+                    appInfo: formatFeedbackAppInfo(packName, Platform.OS),
+                  }),
+                ).catch(() => undefined);
+              }}
+            >
+              <Text style={styles.alignText}>Suggest a landmark (POI)</Text>
+            </Pressable>
+
             <View style={styles.row}>
               <View>
                 <Text style={styles.rowLabel}>Developer tools</Text>
@@ -502,6 +690,7 @@ export function FilterSettingsSheet({
                     mockLocation: developerMode ? settings.mockLocation : false,
                     showDebug: developerMode ? settings.showDebug : false,
                     showPackBounds: developerMode ? settings.showPackBounds : false,
+                    showSunMoonPath: developerMode ? settings.showSunMoonPath : false,
                     enableDevPacks: developerMode ? settings.enableDevPacks : false,
                     packSelection: developerMode ? settings.packSelection : 'auto',
                   })
@@ -540,6 +729,20 @@ export function FilterSettingsSheet({
                 </View>
                 <View style={styles.row}>
                   <View>
+                    <Text style={styles.rowLabel}>Sun & Moon path</Text>
+                    <Text style={styles.hint}>
+                      Draw today’s sun and moon arcs on the camera view
+                    </Text>
+                  </View>
+                  <Switch
+                    value={settings.showSunMoonPath}
+                    onValueChange={(showSunMoonPath) =>
+                      onChange({ ...settings, showSunMoonPath })
+                    }
+                  />
+                </View>
+                <View style={styles.row}>
+                  <View>
                     <Text style={styles.rowLabel}>Dev / test packs</Text>
                     <Text style={styles.hint}>
                       Show Aurora, IN and auto-switch by GPS bounding box
@@ -556,6 +759,7 @@ export function FilterSettingsSheet({
                     }
                   />
                 </View>
+                <FieldLogSettings settings={settings} onChange={onChange} />
                 {settings.enableDevPacks && (
                   <View style={styles.packChoices}>
                     <Pressable
@@ -584,28 +788,82 @@ export function FilterSettingsSheet({
                 )}
               </>
             )}
+
+            <Text style={styles.originFooter}>Born in the Red River Gorge · 2024</Text>
           </ScrollView>
+        </View>
         )}
       </Animated.View>
     </View>
   );
 }
 
+export const FilterSettingsSheet = memo(FilterSettingsSheetInner);
+
+const NearbyRow = memo(function NearbyRow({
+  poi,
+  units,
+  muted = false,
+  onPress,
+}: {
+  poi: NearbyItem & { elevationDeltaMeters: number; behindRidge: boolean };
+  units: AppSettings['units'];
+  muted?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      style={[styles.nearbyRow, muted && styles.nearbyRowMuted]}
+      onPress={onPress}
+    >
+      <CategoryIcon category={poi.category} size={16} />
+      <View style={styles.nearbyCopy}>
+        <Text style={[styles.nearbyName, muted && styles.nearbyNameMuted]}>
+          {poi.name}
+        </Text>
+        <View style={styles.nearbyMetaRow}>
+          <Text style={[styles.nearbyMeta, muted && styles.nearbyMetaMuted]}>
+            {formatDistance(poi.distanceMeters, units)}
+            {' · '}
+          </Text>
+          <ElevationDeltaBadge
+            deltaMeters={poi.elevationDeltaMeters}
+            units={units}
+            color={muted ? 'rgba(255,255,255,0.48)' : 'rgba(255,255,255,0.6)'}
+          />
+        </View>
+      </View>
+      {poi.behindRidge && <Text style={styles.behindTag}>Behind ridge</Text>}
+    </Pressable>
+  );
+});
+
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
+    zIndex: 40,
+    elevation: 24,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: '#000',
   },
   sheet: {
-    maxHeight: '88%',
     backgroundColor: 'rgba(16, 20, 15, 0.96)',
     borderTopLeftRadius: 22,
     borderTopRightRadius: 22,
     paddingTop: 10,
+    overflow: 'hidden',
+  },
+  tabBody: {
+    flex: 1,
+  },
+  tabPane: {
+    flex: 1,
+  },
+  tabPaneHidden: {
+    display: 'none',
   },
   handle: {
     alignSelf: 'center',
@@ -658,8 +916,27 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   nearbyPane: {
-    flexGrow: 1,
-    maxHeight: 520,
+    flex: 1,
+  },
+  nearbySection: {
+    color: 'rgba(255,255,255,0.55)',
+    textTransform: 'uppercase',
+    fontSize: 12,
+    letterSpacing: 0.8,
+    marginTop: 8,
+    marginBottom: 4,
+  },
+  nearbySectionMuted: {
+    color: 'rgba(255,255,255,0.42)',
+    textTransform: 'uppercase',
+    fontSize: 12,
+    letterSpacing: 0.8,
+    marginTop: 16,
+    marginBottom: 4,
+    paddingTop: 10,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255,255,255,0.12)',
+    borderStyle: 'dashed',
   },
   section: {
     color: 'rgba(255,255,255,0.55)',
@@ -837,6 +1114,13 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     alignItems: 'center',
   },
+  originFooter: {
+    color: 'rgba(255,255,255,0.38)',
+    textAlign: 'center',
+    fontSize: 12,
+    marginTop: 28,
+    marginBottom: 12,
+  },
   alignText: {
     color: '#fff',
     fontWeight: '700',
@@ -849,6 +1133,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: 'rgba(255,255,255,0.08)',
   },
+  nearbyRowMuted: {
+    opacity: 0.72,
+    borderBottomColor: 'rgba(255,255,255,0.12)',
+    borderStyle: 'dashed',
+  },
   nearbyCopy: {
     flex: 1,
   },
@@ -856,11 +1145,21 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '600',
   },
+  nearbyNameMuted: {
+    color: 'rgba(255,255,255,0.78)',
+  },
+  nearbyMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 2,
+  },
   nearbyMeta: {
     color: 'rgba(255,255,255,0.6)',
-    marginTop: 2,
     fontSize: 12,
     fontVariant: ['tabular-nums'],
+  },
+  nearbyMetaMuted: {
+    color: 'rgba(255,255,255,0.48)',
   },
   behindTag: {
     color: 'rgba(255,255,255,0.55)',

@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { memo, useRef } from 'react';
 import {
   Animated,
   Pressable,
@@ -15,8 +15,8 @@ import {
   formatBearing,
   formatDistance,
   formatElevationAbsolute,
-  formatElevationDelta,
 } from '../../geo/units';
+import { ElevationDeltaBadge } from '../icons/ElevationDeltaBadge';
 import { CategoryIcon } from '../icons/CategoryIcon';
 import { CATEGORY_LABELS } from '../../types';
 import { PoiDetailModel, formatPoiDetailDistance } from '../../ar/poiDetail';
@@ -31,7 +31,7 @@ interface PoiDetailSheetProps {
   onPrimaryAction: (item: PoiDetailModel) => void;
 }
 
-export function PoiDetailSheet({
+function PoiDetailSheetInner({
   item,
   units,
   primaryActionLabel,
@@ -105,9 +105,13 @@ export function PoiDetailSheet({
             label="Elevation"
             value={formatElevationAbsolute(presented.elevationMeters, units)}
             detail={
-              presented.elevationDeltaMeters == null
-                ? undefined
-                : formatElevationDelta(presented.elevationDeltaMeters, units)
+              presented.elevationDeltaMeters == null ? undefined : (
+                <ElevationDeltaBadge
+                  deltaMeters={presented.elevationDeltaMeters}
+                  units={units}
+                  color="rgba(255,255,255,0.65)"
+                />
+              )
             }
           />
           <Stat
@@ -146,6 +150,8 @@ export function PoiDetailSheet({
   );
 }
 
+export const PoiDetailSheet = memo(PoiDetailSheetInner);
+
 function Stat({
   label,
   value,
@@ -153,7 +159,7 @@ function Stat({
 }: {
   label: string;
   value: string;
-  detail?: string;
+  detail?: React.ReactNode;
 }) {
   return (
     <View style={styles.stat}>
@@ -163,11 +169,7 @@ function Stat({
       <Text style={styles.statValue} numberOfLines={1}>
         {value}
       </Text>
-      {detail ? (
-        <Text style={styles.statDetail} numberOfLines={1}>
-          {detail}
-        </Text>
-      ) : null}
+      {detail ? <View style={styles.statDetailWrap}>{detail}</View> : null}
     </View>
   );
 }
@@ -176,6 +178,8 @@ const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
     justifyContent: 'flex-end',
+    zIndex: 40,
+    elevation: 24,
   },
   backdrop: {
     ...StyleSheet.absoluteFillObject,
@@ -247,11 +251,8 @@ const styles = StyleSheet.create({
     marginTop: 3,
     fontVariant: ['tabular-nums'],
   },
-  statDetail: {
-    color: 'rgba(255,255,255,0.65)',
-    fontSize: 12,
+  statDetailWrap: {
     marginTop: 2,
-    fontVariant: ['tabular-nums'],
   },
   status: {
     marginTop: 14,

@@ -54,9 +54,14 @@ describe('landmark filter counts', () => {
       hideBehindRidge: false,
     });
     expect(counts.inRangeCount).toBe(1);
+    expect(counts.matchingCount).toBe(1);
+    expect(counts.inRangeTotal).toBe(2);
     expect(counts.packCount).toBe(3);
     expect(counts.categoryCounts.arch).toBe(1);
     expect(counts.categoryCounts.waterfall).toBe(1);
+    expect(formatLandmarkRangeSummary(counts, '1.2 mi', true)).toBe(
+      '1 of 2 within 1.2 mi',
+    );
   });
 
   it('keeps a category chip count even when that category is toggled off', () => {
@@ -71,6 +76,37 @@ describe('landmark filter counts', () => {
     });
     expect(counts.categoryCounts.arch).toBe(1);
     expect(counts.inRangeCount).toBe(1);
+    expect(counts.inRangeTotal).toBe(2);
+  });
+
+  it('uses in-range landmarks as the summary denominator and a singular match line', () => {
+    const allNearby = countLandmarks({
+      pois,
+      user,
+      userElevationM: 300,
+      dem,
+      maxDistanceMeters: 2000,
+      enabledCategories: new Set(['arch', 'waterfall']),
+      hideBehindRidge: false,
+    });
+    expect(allNearby.inRangeTotal).toBe(2);
+    expect(allNearby.matchingCount).toBe(2);
+    expect(formatLandmarkRangeSummary(allNearby, '1.2 mi', true)).toBe(
+      '2 landmarks within 1.2 mi',
+    );
+
+    const oneNearby = countLandmarks({
+      pois: [pois[0]],
+      user,
+      userElevationM: 300,
+      dem,
+      maxDistanceMeters: 2000,
+      enabledCategories: new Set(['arch']),
+      hideBehindRidge: false,
+    });
+    expect(formatLandmarkRangeSummary(oneNearby, '1.0 mi', true)).toBe(
+      '1 landmark within 1.0 mi',
+    );
   });
 
   it('drops behind-ridge landmarks from the in-range count when In sight only is on', () => {
@@ -126,9 +162,15 @@ describe('landmark filter counts', () => {
       hideBehindRidge: true,
     });
     expect(allRidges.inRangeCount).toBe(1);
+    expect(allRidges.inRangeTotal).toBe(1);
     expect(allRidges.categoryCounts.overlook).toBe(1);
     expect(losOnly.inRangeCount).toBe(0);
+    expect(losOnly.inRangeTotal).toBe(1);
+    expect(losOnly.matchingCount).toBe(0);
     expect(losOnly.categoryCounts.overlook).toBe(0);
+    expect(formatLandmarkRangeSummary(losOnly, '2.5 mi', true)).toBe(
+      '0 of 1 within 2.5 mi',
+    );
   });
 
   it('reports zero in range when there is no fix or nothing is nearby', () => {
