@@ -44,9 +44,11 @@ describe('map style builders', () => {
     expect(mapAttribution('satellite', 'Pack DEM')).toContain('Imagery');
   });
 
-  it('keeps bundled relief under the active raster layer', () => {
-    expect(showsBundledReliefUnderlay('usgs-topo')).toBe(true);
-    expect(showsBundledReliefUnderlay('satellite')).toBe(true);
+  it('shows bundled relief only when offline and the pack is not ready', () => {
+    expect(showsBundledReliefUnderlay({ online: true, packReady: false })).toBe(false);
+    expect(showsBundledReliefUnderlay({ online: true, packReady: true })).toBe(false);
+    expect(showsBundledReliefUnderlay({ online: false, packReady: true })).toBe(false);
+    expect(showsBundledReliefUnderlay({ online: false, packReady: false })).toBe(true);
     expect(mapReliefUnderlayOrder()).toEqual([
       'background',
       RELIEF_HILLSHADE_LAYER_ID,

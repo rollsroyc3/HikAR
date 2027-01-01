@@ -79,43 +79,66 @@ export function buildContours(
   return { type: 'FeatureCollection', features };
 }
 
+/** Shade bands used to merge the fallback hillshade into a handful of features. */
+export const HILLSHADE_SHADE_BANDS = 16;
+
+function hillshadeBandColor(band: number): string {
+  const t = (band + 0.5) / HILLSHADE_SHADE_BANDS;
+  const r = Math.round(34 + t * 90);
+  const g = Math.round(62 + t * 70);
+  const b = Math.round(36 + t * 28);
+  return `rgb(${r},${g},${b})`;
+}
+
 export function buildHillshadePolygons(grid: ElevationGrid): {
   type: 'FeatureCollection';
   features: Array<{
     type: 'Feature';
     properties: { color: string };
-    geometry: { type: 'Polygon'; coordinates: [number, number][][] };
+    geometry: { type: 'MultiPolygon'; coordinates: [number, number][][][] };
   }>;
 } {
-  const features = [];
+  const bands: Array<Array<Array<[number, number]>>>[] = Array.from(
+    { length: HILLSHADE_SHADE_BANDS },
+    () => [],
+  );
   const span = Math.max(1, grid.maxElevation - grid.minElevation);
   for (let row = 0; row < grid.rows; row++) {
     for (let col = 0; col < grid.cols; col++) {
       const z = grid.elevations[row * grid.cols + col];
       const t = (z - grid.minElevation) / span;
-      const r = Math.round(34 + t * 90);
-      const g = Math.round(62 + t * 70);
-      const b = Math.round(36 + t * 28);
+      const band = Math.min(
+        HILLSHADE_SHADE_BANDS - 1,
+        Math.max(0, Math.floor(t * HILLSHADE_SHADE_BANDS)),
+      );
       const west = grid.west + (col / grid.cols) * (grid.east - grid.west);
       const east = grid.west + ((col + 1) / grid.cols) * (grid.east - grid.west);
       const north = grid.north - (row / grid.rows) * (grid.north - grid.south);
       const south = grid.north - ((row + 1) / grid.rows) * (grid.north - grid.south);
-      const ring: [number, number][] = [
-        [west, north],
-        [east, north],
-        [east, south],
-        [west, south],
-        [west, north],
-      ];
-      features.push({
-        type: 'Feature' as const,
-        properties: { color: `rgb(${r},${g},${b})` },
-        geometry: {
-          type: 'Polygon' as const,
-          coordinates: [ring],
-        },
-      });
+      bands[band].push([
+        [
+          [west, north],
+          [east, north],
+          [east, south],
+          [west, south],
+          [west, north],
+        ],
+      ]);
     }
   }
+  const features = bands.flatMap((polygons, band) =>
+    polygons.length === 0
+      ? []
+      : [
+          {
+            type: 'Feature' as const,
+            properties: { color: hillshadeBandColor(band) },
+            geometry: {
+              type: 'MultiPolygon' as const,
+              coordinates: polygons,
+            },
+          },
+        ],
+  );
   return { type: 'FeatureCollection' as const, features };
 }

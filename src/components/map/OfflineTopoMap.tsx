@@ -32,23 +32,23 @@ import {
   PointOfInterest,
 } from '../../types';
 import {
-  cachedContours,
-  cachedHillshade,
   cachedOfflineBuffer,
   cachedPackBounds,
 } from '../../map/terrainCache';
+import { MapReliefLayers } from './MapReliefLayers';
+import {
+  recalledMapCamera,
+  rememberMapCamera,
+} from '../../map/mapCameraStore';
 import { CarPin } from '../../storage/settings';
 import { MapHeadingCone } from './MapHeadingCone';
 import { MapPoiLayer } from './MapPoiLayer';
 import { mapRenderStats, noteMapRender } from '../../perf/mapRenderStats';
 import {
   buildMapStyle,
-  MAP_BASEMAP_LAYER_ID,
   MAP_MODES,
   mapAttribution,
   MapMode,
-  RELIEF_CONTOUR_LAYER_ID,
-  RELIEF_HILLSHADE_LAYER_ID,
 } from '../../map/styles';
 
 interface OfflineTopoMapProps {
@@ -70,6 +70,7 @@ interface OfflineTopoMapProps {
   offlineFabState?: OfflineMapFabState;
   onOpenOfflineMap?: () => void;
   showPackBounds?: boolean;
+  showReliefFallback?: boolean;
 }
 
 function OfflineTopoMapInner({
@@ -91,6 +92,7 @@ function OfflineTopoMapInner({
   offlineFabState,
   onOpenOfflineMap,
   showPackBounds = false,
+  showReliefFallback = false,
 }: OfflineTopoMapProps) {
   noteMapRender('offlineTopoMap');
   const insets = useSafeAreaInsets();
@@ -103,18 +105,31 @@ function OfflineTopoMapInner({
   const cameraRef = useRef<CameraRef>(null);
   const hadSelectionRef = useRef(false);
   const ignoreMapPressUntil = useRef(0);
-  const mapCenterRef = useRef<[number, number]>([
-    (focus ?? user ?? pack.manifest.center).longitude,
-    (focus ?? user ?? pack.manifest.center).latitude,
-  ]);
-  const [bearingDeg, setBearingDeg] = useState(0);
+  const savedCamera = focus ? null : recalledMapCamera(pack.manifest.id);
+  const mapCenterRef = useRef<[number, number]>(
+    savedCamera?.center ?? [
+      (focus ?? user ?? pack.manifest.center).longitude,
+      (focus ?? user ?? pack.manifest.center).latitude,
+    ],
+  );
+  const [bearingDeg, setBearingDeg] = useState(savedCamera?.bearing ?? 0);
   const [focusedOnCar, setFocusedOnCar] = useState(false);
   const mapStyle = useMemo(() => buildMapStyle(mapMode), [mapMode]);
-  const hillshade = useMemo(() => cachedHillshade(pack), [pack]);
-  const contours = useMemo(() => cachedContours(pack), [pack]);
   const packBoundsGeoJson = useMemo(() => cachedPackBounds(pack), [pack]);
   const offlineBufferGeoJson = useMemo(() => cachedOfflineBuffer(pack), [pack]);
   const center = focus ?? user ?? pack.manifest.center;
+  const mapZoomRef = useRef(savedCamera?.zoom ?? pack.manifest.map.defaultZoom);
+  const mapBearingRef = useRef(savedCamera?.bearing ?? 0);
+
+  useEffect(() => {
+    return () => {
+      rememberMapCamera(pack.manifest.id, {
+        center: mapCenterRef.current,
+        zoom: mapZoomRef.current,
+        bearing: mapBearingRef.current,
+      });
+    };
+  }, [pack.manifest.id]);
 
   useEffect(() => {
     if (!selectedPoi) {
@@ -204,18 +219,29 @@ function OfflineTopoMapInner({
           onClearSelection?.();
         }}
         onRegionIsChanging={(event) => {
-          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          const bearing = normalizeMapBearing(event.nativeEvent.bearing);
+          setBearingDeg(bearing);
+          mapBearingRef.current = bearing;
+          mapZoomRef.current = event.nativeEvent.zoom;
           mapCenterRef.current = [
             event.nativeEvent.center[0],
             event.nativeEvent.center[1],
           ];
         }}
         onRegionDidChange={(event) => {
-          setBearingDeg(normalizeMapBearing(event.nativeEvent.bearing));
+          const bearing = normalizeMapBearing(event.nativeEvent.bearing);
+          setBearingDeg(bearing);
+          mapBearingRef.current = bearing;
+          mapZoomRef.current = event.nativeEvent.zoom;
           mapCenterRef.current = [
             event.nativeEvent.center[0],
             event.nativeEvent.center[1],
           ];
+          rememberMapCamera(pack.manifest.id, {
+            center: mapCenterRef.current,
+            zoom: mapZoomRef.current,
+            bearing: mapBearingRef.current,
+          });
           if (event.nativeEvent.userInteraction) {
             setFocusedOnCar(false);
           }
@@ -224,26 +250,12 @@ function OfflineTopoMapInner({
         <Camera
           ref={cameraRef}
           initialViewState={{
-            center: [center.longitude, center.latitude],
-            zoom: pack.manifest.map.defaultZoom,
+            center: savedCamera?.center ?? [center.longitude, center.latitude],
+            zoom: savedCamera?.zoom ?? pack.manifest.map.defaultZoom,
+            bearing: savedCamera?.bearing ?? 0,
           }}
         />
-        <GeoJSONSource id="hillshade" data={hillshade}>
-          <Layer
-            id={RELIEF_HILLSHADE_LAYER_ID}
-            type="fill"
-            beforeId={MAP_BASEMAP_LAYER_ID}
-            paint={{ 'fill-color': ['get', 'color'], 'fill-opacity': 0.92 }}
-          />
-        </GeoJSONSource>
-        <GeoJSONSource id="contours" data={contours}>
-          <Layer
-            id={RELIEF_CONTOUR_LAYER_ID}
-            type="line"
-            beforeId={MAP_BASEMAP_LAYER_ID}
-            paint={{ 'line-color': 'rgba(255,255,255,0.28)', 'line-width': 1 }}
-          />
-        </GeoJSONSource>
+        {showReliefFallback ? <MapReliefLayers pack={pack} /> : null}
         {showPackBounds && (
           <>
             <GeoJSONSource id="offline-topo-buffer" data={offlineBufferGeoJson}>

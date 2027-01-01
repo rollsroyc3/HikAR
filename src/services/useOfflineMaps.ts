@@ -68,11 +68,15 @@ export function useOfflineMaps(packs: ParkPack[]) {
     refresh().catch(() => undefined);
   }, [refresh]);
 
-  useEffect(() => {
+  const refreshOnline = useCallback(() => {
     probeTopoNetwork()
       .then(setOnline)
       .catch(() => setOnline(false));
   }, []);
+
+  useEffect(() => {
+    refreshOnline();
+  }, [refreshOnline]);
 
   const download = useCallback(
     async (pack: ParkPack) => {
@@ -189,5 +193,5 @@ export function useOfflineMaps(packs: ParkPack[]) {
     }));
   }, [records]);
 
-  return { records, online, download, cancel, remove, refresh };
+  return { records, online, download, cancel, remove, refresh, refreshOnline };
 }

@@ -140,8 +140,62 @@ describe('native map POI layer', () => {
     expect(mapRenderStats.mapPoiLayer).toBe(0);
     expect(mapRenderStats.mapHeadingCone).toBeGreaterThan(0);
 
+    const relief = tree.root.findAll((node) => node.props.id === 'hillshade');
+    expect(relief).toHaveLength(0);
+
     ReactTestRenderer.act(() => {
       tree.unmount();
+    });
+  });
+
+  it('mounts fallback relief only when asked, and keeps that source stable across heading updates', () => {
+    let tree: ReactTestRenderer.ReactTestRenderer | undefined;
+    ReactTestRenderer.act(() => {
+      tree = ReactTestRenderer.create(
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: { x: 0, y: 0, width: 390, height: 844 },
+            insets: { top: 47, left: 0, right: 0, bottom: 34 },
+          }}
+        >
+          <OfflineTopoMap
+            pack={pack}
+            user={user}
+            headingLive
+            pois={pack.pois}
+            enabledCategories={categories}
+            carPin={null}
+            mapMode="usgs-topo"
+            showReliefFallback
+            onMapModeChange={() => undefined}
+            onSelectPoi={() => undefined}
+            onDropCar={() => undefined}
+            onClearCar={() => undefined}
+          />
+        </SafeAreaProvider>,
+      );
+    });
+
+    const relief = tree!.root.findAll((node) => node.props.id === 'hillshade');
+    expect(relief.length).toBeGreaterThan(0);
+    const reliefData = relief[0].props.data;
+    expect(reliefData.features.length).toBeLessThanOrEqual(16);
+
+    ReactTestRenderer.act(() => {
+      jest.advanceTimersByTime(150);
+      publishOrientation({
+        headingDeg: 80,
+        pitchDeg: 0,
+        magneticHeadingDeg: 80,
+        accuracy: 'high',
+      });
+    });
+
+    const reliefAfter = tree!.root.findAll((node) => node.props.id === 'hillshade');
+    expect(reliefAfter[0].props.data).toBe(reliefData);
+
+    ReactTestRenderer.act(() => {
+      tree!.unmount();
     });
   });
 });

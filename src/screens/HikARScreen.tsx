@@ -54,6 +54,7 @@ import { OfflineTopoMap } from '../components/map/OfflineTopoMap';
 import { OfflineMapSheet } from '../components/sheets/OfflineMapSheet';
 import { CalibrateCompassSheet } from '../components/sheets/CalibrateCompassSheet';
 import { offlineMapFabState } from '../map/offlineMapUi';
+import { showsBundledReliefUnderlay } from '../map/styles';
 import { SkyTimeScrubber } from '../components/ar/SkyTimeScrubber';
 import { minutesSinceMidnight } from '../geo/astro';
 import { distanceToBoundingBoxMeters } from '../geo/boundsDistance';
@@ -89,7 +90,6 @@ export function HikARScreen() {
   const [alignOffset, setAlignOffset] = useState(0);
   const [carPin, setCarPin] = useState<CarPin | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
-  const [mapMounted, setMapMounted] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [alignOpen, setAlignOpen] = useState(false);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
@@ -135,6 +135,10 @@ export function HikARScreen() {
     [offlinePacks],
   );
   const offlineMaps = useOfflineMaps(offlinePacks);
+  const showReliefFallback = showsBundledReliefUnderlay({
+    online: offlineMaps.online,
+    packReady: offlineMaps.records[pack.manifest.id]?.phase === 'ready',
+  });
   const { fix, loading } = useLocation({
     mockLocation: settings.developerMode && settings.mockLocation,
     enabled: liveReady,
@@ -196,8 +200,13 @@ export function HikARScreen() {
       logFieldEvent('modal_close', { modal: 'calibrate' });
     }
   }, [calibrateOpen]);
+  const refreshOnlineRef = useRef(offlineMaps.refreshOnline);
+  refreshOnlineRef.current = offlineMaps.refreshOnline;
   useEffect(() => {
     logFieldEvent('screen', { screen: mapOpen ? 'map' : previewActive ? 'preview' : 'camera' });
+    if (mapOpen) {
+      refreshOnlineRef.current();
+    }
   }, [mapOpen, previewActive]);
   useEffect(() => {
     logFieldEvent(previewActive ? 'preview_enter' : 'preview_exit');
@@ -421,12 +430,10 @@ export function HikARScreen() {
   }, [pack]);
   const exploreMapFromRange = useCallback(() => {
     setMapFocus(pack.manifest.center);
-    setMapMounted(true);
     setMapOpen(true);
   }, [pack.manifest.center]);
   const downloadMapsFromRange = useCallback(() => {
     setMapFocus(pack.manifest.center);
-    setMapMounted(true);
     setMapOpen(true);
     setOfflineMapOpen(true);
   }, [pack.manifest.center]);
@@ -449,7 +456,6 @@ export function HikARScreen() {
         latitude: item.poi.latitude,
         longitude: item.poi.longitude,
       });
-      setMapMounted(true);
       setMapOpen(true);
     },
     [],
@@ -612,15 +618,12 @@ export function HikARScreen() {
         />
       )}
 
-      {(mapOpen || mapMounted) && (
-        <View
-          style={mapOpen ? styles.mapLayer : styles.mapLayerHidden}
-          pointerEvents={mapOpen ? 'auto' : 'none'}
-        >
+      {mapOpen && (
+        <View style={styles.mapLayer}>
         <OfflineTopoMap
           pack={pack}
           user={fix}
-          headingLive={mapOpen}
+          headingLive
           pois={pack.pois}
           enabledCategories={enabledCategories}
           carPin={carPin}
@@ -630,6 +633,7 @@ export function HikARScreen() {
           showPackBounds={
             (settings.developerMode && settings.showPackBounds) || offlineMapOpen
           }
+          showReliefFallback={showReliefFallback}
           offlineFabState={offlineMapFabState(offlineMaps.records[pack.manifest.id])}
           onOpenOfflineMap={openOfflineMap}
           onMapModeChange={onMapModeChange}
@@ -722,7 +726,6 @@ export function HikARScreen() {
               }
               markTabSwitch('map from camera');
               setMapFocus(null);
-              setMapMounted(true);
               setMapOpen(true);
             }}
           >
@@ -821,10 +824,6 @@ const styles = StyleSheet.create({
   },
   mapLayer: {
     ...StyleSheet.absoluteFillObject,
-  },
-  mapLayerHidden: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0,
   },
   topChrome: {
     alignItems: 'center',

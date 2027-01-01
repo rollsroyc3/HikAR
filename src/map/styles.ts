@@ -67,8 +67,15 @@ export function mapAttribution(mode: MapMode, packAttribution: string): string {
   return packAttribution;
 }
 
-export function showsBundledReliefUnderlay(_mode: MapMode): boolean {
-  return true;
+/**
+ * Bundled hillshade and contours are the offline fallback only.
+ * Online tiles or a ready offline pack already draw the basemap.
+ */
+export function showsBundledReliefUnderlay(options: {
+  online: boolean;
+  packReady: boolean;
+}): boolean {
+  return !options.online && !options.packReady;
 }
 
 export function mapReliefUnderlayOrder(): string[] {
